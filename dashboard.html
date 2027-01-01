@@ -19,16 +19,28 @@ details{padding:16px;margin-bottom:14px}details p{margin:10px 0}form{display:fle
 td button,#edits button{font-size:13px;padding:5px 9px}#edits div{display:flex;align-items:center;justify-content:space-between;padding-top:8px;overflow-wrap:anywhere}
 #feedback{color:#245663;font-weight:600;margin:10px 0}#feedback:empty{display:none}
 @media(max-width:680px){.insights{grid-template-columns:1fr}}
+#timeline{display:flex;gap:3px;height:126px;align-items:stretch;border-bottom:1px solid #bacbd0}
+.bucket{flex:1;display:flex;flex-direction:column-reverse;justify-content:flex-start;background:#f6f9fa;border-radius:3px}
+.bucket:hover,.bucket:focus{outline:2px solid #526877}.key{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;margin-top:12px}
+.key i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px}
+.listed{background:#168678}.warnings{background:#d98519}.blocked{background:#c64153}.peers{background:#7456b5}
+#axis{display:flex;justify-content:space-between;color:#526877;font-size:12px;margin-top:6px}
+#risk{line-height:1.6;overflow-wrap:anywhere}#risk p{margin:8px 0}#risk strong{color:#14353d}
+#bucketNote{font-size:13px;margin:10px 0 0;min-height:18px}
 </style>
 <header><nav><div><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#8eead3" stroke-width="2.4"><circle cx="17" cy="17" r="15"/><path d="M3 17h8l3-7 6 14 3-7h8"/></svg>AI Watcher</div><div id="state" role="status">Connecting…</div></nav></header>
 <main><h1>Network activity</h1><p id="note">Local session</p>
-<section><article>Events<b id="matches">–</b></article><article>Warnings<b id="warnings">–</b></article><article>Blocked<b id="blocked">–</b></article></section>
+<section><article>Events<b id="matches">–</b></article><article>Warnings + unlisted TCP<b id="warnings">–</b></article><article>Blocked<b id="blocked">–</b></article></section>
+<div class="insights"><article><h2 id="period">Traffic over time</h2>
+<div id="timeline" aria-label="Event counts by interval"></div><div id="axis"></div>
+<div class="key"><span><i class="listed"></i>Approved / listed</span><span><i class="warnings"></i>Warning</span><span><i class="blocked"></i>Blocked</span><span><i class="peers"></i>Unlisted TCP</span></div>
+<p id="bucketNote"></p></article><article><h2>Risk summary</h2><div id="risk"></div></article></div>
 <div class="insights"><article><h2 id="unique">Top destinations</h2><div id="hosts"></div></article><article><h2>Traffic by type</h2><div id="types"></div></article></div>
 <details class="panel" id="manage" hidden><summary id="summary">Session rules</summary>
 <p>Changes cover all ports for one exact host. Retry blocked requests after approval. Reset restores the imported policy.</p>
 <form id="edit"><input id="host" aria-label="Exact hostname" maxlength="253" placeholder="api.example.org" required><select id="action" aria-label="Rule"><option value="allow">Allow</option><option value="restrict">Mark unapproved</option></select><button>Apply</button><button type="button" id="save">Export rules</button></form><div id="edits"></div></details>
 <div role="status" id="feedback"></div>
-<div class="panel"><div class="bar"><input id="query" maxlength="256" type="search" aria-label="Search events" placeholder="Search host, port, date, PID or file"><select id="filter" aria-label="Decision"><option value="">All decisions</option><option>Approved</option><option>Warning</option><option>Blocked</option><option>Listed</option><option>Unlisted</option></select><button id="pause">Pause</button></div>
+<div class="panel"><div class="bar"><input id="query" maxlength="256" type="search" aria-label="Search events" placeholder="Search host, port, date, PID or file"><select id="agent" aria-label="Agent"><option value="">All agents</option></select><select id="filter" aria-label="Decision"><option value="">All decisions</option><option>Approved</option><option>Warning</option><option>Blocked</option><option>Listed</option><option>Unlisted</option></select><button id="pause">Pause</button></div>
 <div style="overflow:auto"><table><thead><tr><th>Time (UTC)</th><th>Destination</th><th>Type</th><th>Decision</th><th>PID</th><th>Agent</th><th>Source</th><th id="actions" hidden>Session</th></tr></thead><tbody id="rows"></tbody></table></div>
 <footer><div id="range"></div><div><button id="prev">Previous</button> <button id="next">Next</button></div></footer></div>
 <p style="margin-top:18px">TCP peers are observed by IP. Only proxy requests can be blocked.</p></main>
@@ -79,15 +91,65 @@ el('save').onclick=()=>{
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
+function trends({bins,step,risk}){
+  const chart=el('timeline'), note=el('bucketNote'), box=el('risk')
+  chart.replaceChildren()
+  el('axis').replaceChildren()
+  const stamp=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')
+  const total=b=>b.listed+b.warnings+b.blocked+b.peers
+  const peak=Math.max(1,...bins.map(total))
+  const minutes=step/60000
+  const duration=minutes%1440===0?minutes/1440+' d':minutes%60===0?minutes/60+' h':minutes+' min'
+  el('period').textContent='Traffic over time'+(step?' · '+duration+' intervals, UTC':'')
+  note.textContent=bins.length?'Peak: '+peak+' events · Focus a bar for details':'No matching events'
+  for(const bin of bins){
+    const col=document.createElement('div')
+    col.className='bucket'
+    col.tabIndex=0
+    const info=stamp(bin.start)+' UTC · '+total(bin)+' total · '+bin.warnings+' warnings · '+bin.blocked+' blocked · '+bin.peers+' unlisted TCP'
+    col.setAttribute('aria-label',info)
+    col.onfocus=col.onmouseenter=col.onclick=()=>note.textContent=info
+    for(const key of ['listed','warnings','blocked','peers']){
+      const bar=document.createElement('div')
+      bar.className=key
+      bar.style.height=100*bin[key]/peak+'%'
+      col.append(bar)
+    }
+    chart.append(col)
+  }
+  if(step)for(const ms of [bins[0].start,bins.at(-1).start+step]){
+    const label=document.createElement('span')
+    label.textContent=stamp(ms)
+    el('axis').append(label)
+  }
+  box.replaceChildren()
+  const head=document.createElement('strong')
+  head.textContent=!bins.length?'No events to assess':risk.warnings?'Review unapproved requests':risk.peers?'Review unlisted IP peers':risk.blocked?'Only blocked exceptions':'No exceptions observed'
+  box.append(head)
+  for(const text of [
+    risk.warnings+' unapproved proxy attempts (not blocked) across '+risk.hosts+' hosts.',
+    risk.peers+' unlisted TCP observations. Direction and domain are unknown.',
+    risk.blocked+' proxy attempts stopped before forwarding.',
+    risk.top?'Most warnings: '+risk.top[0]+' ('+risk.top[1]+')':''
+  ]) if(text){const line=document.createElement('p');line.textContent=text;box.append(line)}
+}
 async function load(){
   clearTimeout(timer)
   const current=++version
   try {
-    const params=new URLSearchParams({q:el('query').value,filter:el('filter').value,offset})
+    const params=new URLSearchParams({q:el('query').value,agent:el('agent').value,filter:el('filter').value,offset})
     const res=await fetch('/events?'+params,{headers:{Authorization:'Bearer '+key}})
     if(!res.ok)throw Error()
     const data=await res.json()
     if(current!==version)return
+    trends(data)
+    const agent=el('agent')
+    if(JSON.stringify(data.agents)!==agent.dataset.options){
+      const currentAgent=agent.value
+      agent.replaceChildren(new Option('All agents',''),...data.agents.map(name=>new Option(name,name)))
+      agent.value=currentAgent
+      agent.dataset.options=JSON.stringify(data.agents)
+    }
     const history=data.mode==='History'
     el('state').textContent=paused?'Paused':history?'Saved history':'● Live · '+data.mode
     if(data.label)el('state').textContent+=' · '+data.label
@@ -133,7 +195,7 @@ async function load(){
     if(!history&&!paused)timer=setTimeout(load,2000)
   }catch{if(current===version)el('state').textContent='Disconnected · Check the private link or session'}
 }
-el('query').oninput=el('filter').onchange=()=>{offset=0;load()}
+el('query').oninput=el('agent').onchange=el('filter').onchange=()=>{offset=0;load()}
 el('prev').onclick=()=>{offset-=50;load()}
 el('next').onclick=()=>{offset+=50;load()}
 el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause';load()}

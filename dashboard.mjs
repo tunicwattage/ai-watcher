@@ -1,3 +1,4 @@
+import { summarize } from './analytics.mjs'
 import http from 'node:http'
 import { once } from 'node:events'
 import { randomBytes, createHash } from 'node:crypto'
@@ -16,11 +17,12 @@ export async function dashboard(files = [], block = false, rules = null, label =
   let skipped = 0, total = 0
   function add({time,type,host,port,pid,approved,blocked,agent},session='Live') {
     if (!['CONNECT','HTTP','TCP'].includes(type) || typeof host !== 'string' ||
-        host.length > 253 || typeof time !== 'string' || !Number.isFinite(Date.parse(time)) ||
+        host.length > 253 || typeof time !== 'string' || !Number.isFinite(Date.parse(time)) || Math.abs(Date.parse(time)) > 253402300799999 ||
         !Number.isInteger(port) || typeof approved !== 'boolean') { skipped++; return }
     const decision = type === 'TCP' ? (approved ? 'Listed' : 'Unlisted') :
       blocked === true ? 'Blocked' : approved ? 'Approved' : 'Warning'
     const row = {time,type,host,port,pid:Number.isInteger(pid) ? pid : '',decision,session,agent:typeof agent === 'string' ? agent.slice(0,48) : label}
+    Object.defineProperty(row,'ms',{value:Date.parse(time)})
     if (files.length && rows.length >= 100000) throw Error('History exceeds 100,000 events. Select fewer segments.')
     rows[total++ % 100000] = row
   }
@@ -38,7 +40,7 @@ export async function dashboard(files = [], block = false, rules = null, label =
       else skipped++
     }
   }
-  if (files.length) rows.sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))
+  if (files.length) rows.sort((a,b)=>a.ms-b.ms)
   let origin
   const server = http.createServer(async (req,res)=>{
     res.setHeader('Cache-Control','no-store')
@@ -72,13 +74,18 @@ export async function dashboard(files = [], block = false, rules = null, label =
     if (term.length > 256) return res.writeHead(400).end()
     const filter = params.get('filter')
     const offset = Math.max(0,Number(params.get('offset')) || 0)
+    const agent = params.get('agent')
+    const agents = new Set(), selected = []
     const items = [], counts = new Map()
     const protocols = {HTTP:0,CONNECT:0,TCP:0}
     let matches = 0, blocked = 0, warnings = 0
     for (let i=total-1; i>=total-rows.length; i--) {
       const row = rows[i % 100000]
+      if (row.agent) agents.add(row.agent)
+      if (agent && row.agent !== agent) continue
       if (filter && row.decision !== filter) continue
       if (term && !Object.values(row).join(' ').toLowerCase().includes(term)) continue
+      selected.push(row)
       counts.set(row.host,(counts.get(row.host) || 0)+1)
       protocols[row.type]++
       if (row.decision === 'Blocked') blocked++
@@ -87,6 +94,7 @@ export async function dashboard(files = [], block = false, rules = null, label =
         items.push(rules ? {...row, current:rules.approved(row.host)} : row)
     }
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
+      agents:[...agents].sort(), ...summarize(selected),
       label,profile:rules?.profile,rules:rules?.list(),unique:counts.size,protocols,
       top:[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5),
       mode,total,skipped,items,matches,blocked,warnings,retained:rows.length

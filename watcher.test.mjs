@@ -373,3 +373,15 @@ test('profile persists per-agent rules and blocking, rejects stale writes and ho
   writeFileSync(file,'[experimental_network.domains]\n"api.example"="deny"')
   assert.throws(()=>openProfile(path,'Codex'),/deny/)
 })
+
+import { summarize } from './analytics.mjs'
+
+test('risk summary counts observations separately and chart keeps empty UTC intervals',()=>{
+  const result=summarize(['Warning','Warning','Blocked','Unlisted','Approved'].map((decision,i)=>
+    ({decision,ms:i<2?0:120000,host:'a.test'})))
+  assert.deepEqual(result.risk,{warnings:2,peers:1,blocked:1,hosts:1,top:['a.test',2]})
+  assert.equal(result.bins.length,3)
+  assert.equal(result.bins[1].warnings,0)
+  assert.equal(result.bins[2].listed,1)
+  assert.deepEqual(summarize([]).bins,[])
+})
