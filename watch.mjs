@@ -5,10 +5,10 @@ import { once } from 'node:events'
 import { policy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
-const usage = 'Usage: node watch.mjs (--allow domains.txt | --claude settings.json) -- command [args...]'
+const usage = 'Usage: node watch.mjs (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]'
 async function main([source, file, separator, command, ...args]) {
   if (source === '--help') return console.log(usage)
-  if (!command || separator !== '--' || !['--allow','--claude'].includes(source))
+  if (!command || separator !== '--' || !['--allow','--claude','--codex'].includes(source))
     throw Error(usage)
   const approved = policy(source, readFileSync(file, 'utf8'))
   if (Object.entries(process.env).some(([k,v]) => v && /^(http|https|all)_proxy$/i.test(k)))

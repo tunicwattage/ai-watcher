@@ -84,3 +84,19 @@ test('refuses to replace an upstream proxy', async () => {
   assert.equal(status,1)
   assert.match(output,/upstream proxy/)
 })
+
+test('Codex managed domains include apex for ** and deny overrides allow', () => {
+  const ok = policy('--codex', `[experimental_network.domains]
+"**.example.org" = "allow"
+"*.private.example.org" = "deny"
+"api.private.example.org" = "allow"`)
+  assert.ok(ok('example.org') && ok('private.example.org'))
+  assert.ok(!ok('api.private.example.org') && !ok('other.org'))
+})
+test('Codex legacy arrays, mixed formats and malformed settings', () => {
+  const legacy = '[experimental_network]\nallowed_domains=["*.test.org"]\ndenied_domains=["a.test.org"]'
+  const ok = policy('--codex', legacy)
+  assert.ok(ok('b.test.org') && !ok('test.org') && !ok('a.test.org'))
+  for (const data of ['[', '', legacy+'\ndomains={}', '[experimental_network.domains]\n"x"="ask"'])
+    assert.throws(() => policy('--codex', data))
+})

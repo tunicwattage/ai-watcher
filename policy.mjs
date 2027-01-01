@@ -1,3 +1,4 @@
+import { parse } from 'smol-toml'
 import { isIP } from 'node:net'
 import { domainToASCII } from 'node:url'
 
@@ -14,6 +15,7 @@ export function normalize(value) {
 }
 
 export function policy(source, data) {
+  if (source === '--codex') return codexPolicy(data)
   let entries
   if (source === '--allow') {
     entries = data.split('\n').map(line => line.split('#')[0].trim()).filter(Boolean)
@@ -21,6 +23,10 @@ export function policy(source, data) {
     entries = JSON.parse(data).sandbox?.network?.allowedDomains
     if (!Array.isArray(entries)) throw Error('Expected sandbox.network.allowedDomains array')
   } else throw Error('Unknown policy format')
+  return matcher(entries)
+}
+
+function matcher(entries) {
   const exact = new Set(), suffixes = new Set()
   for (const entry of entries) {
     const wildcard = typeof entry === 'string' && entry.startsWith('*.')
@@ -39,4 +45,33 @@ export function policy(source, data) {
     }
     return false
   }
+}
+
+function codexPolicy(data) {
+  let network
+  try { network = parse(data).experimental_network }
+  catch { throw Error('Invalid Codex TOML') }
+  if (!network || typeof network !== 'object') throw Error('Expected [experimental_network]')
+  const {domains, allowed_domains: allow, denied_domains: deny} = network
+  const rules = {allow: [], deny: []}
+  function add(name, action) {
+    if (typeof name !== 'string' || !['allow','deny'].includes(action))
+      throw Error('Expected a Codex domain and allow or deny')
+    if (name.startsWith('**.')) {
+      rules[action].push(name.slice(3), name.slice(1))
+    } else rules[action].push(name)
+  }
+  if (domains !== undefined) {
+    if (allow !== undefined || deny !== undefined || !domains ||
+        typeof domains !== 'object' || Array.isArray(domains) || domains instanceof Date)
+      throw Error('Expected a standalone Codex domains table')
+    for (const [name, action] of Object.entries(domains)) add(name, action)
+  } else {
+    if (!Array.isArray(allow) || !Array.isArray(deny ?? []))
+      throw Error('Expected Codex domains or allowed_domains')
+    for (const name of allow) add(name, 'allow')
+    for (const name of deny ?? []) add(name, 'deny')
+  }
+  const approved = matcher(rules.allow), denied = matcher(rules.deny)
+  return host => approved(host) && !denied(host)
 }

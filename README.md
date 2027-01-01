@@ -6,9 +6,10 @@ Get a terminal warning when a command requests a destination outside your approv
 
 ## Try it
 
-Use Node.js 22 or newer (24.5+ recommended for Node clients with environment proxy support). No package installation or administrator rights required. Run from the checkout on a machine without an existing upstream proxy.
+Use Node.js 22 or newer (24.5+ recommended for Node clients with environment proxy support). Run npm ci once to install the TOML parser. Run from the checkout on a machine without an existing upstream proxy.
 
 ```sh
+npm ci
 node --test
 node watch.mjs --allow example.txt -- curl --max-time 3 http://127.0.0.1:1/
 ```

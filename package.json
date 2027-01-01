@@ -4,7 +4,16 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "engines": {"node": ">=22"},
-  "bin": {"ai-watcher": "./watch.mjs"},
-  "scripts": {"test": "node --test"}
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "ai-watcher": "./watch.mjs"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1"
+  }
 }
