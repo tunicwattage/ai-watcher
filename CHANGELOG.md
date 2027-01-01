@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Added an opt-in rolling 4 MiB journal across launches and terminal review of journals and audit files with time, alert and agent filters plus JSON output.
+
 ## 0.6.0-beta.1 — source beta
 
 * Try the local dashboard with `npm run demo` using synthetic history without connecting an agent.

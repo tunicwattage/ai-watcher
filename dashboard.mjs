@@ -3,10 +3,8 @@ import { summarize } from './analytics.mjs'
 import http from 'node:http'
 import { once } from 'node:events'
 import { randomBytes, createHash } from 'node:crypto'
-import { createReadStream, readFileSync, statSync } from 'node:fs'
-import { createInterface } from 'node:readline'
-import { basename } from 'node:path'
-
+import { readFileSync } from 'node:fs'
+import { auditRow, readAudit } from './audit.mjs'
 export async function dashboard(files = [], block = false, rules = null, label = '', prompts = null, riskConfig) {
   if (files.length) { rules = null; prompts = null }
   const mode = files.length ? 'History' : prompts ? 'Ask before forwarding' : block ? 'Blocking' : 'Monitoring'
@@ -16,31 +14,16 @@ export async function dashboard(files = [], block = false, rules = null, label =
   const scriptHash = createHash('sha256').update(inline).digest('base64')
   const rows = []
   let skipped = 0, total = 0
-  function add({time,type,host,port,pid,approved,blocked,agent,approval},session='Live') {
-    if (!['CONNECT','HTTP','TCP'].includes(type) || typeof host !== 'string' ||
-        host.length > 253 || typeof time !== 'string' || !Number.isFinite(Date.parse(time)) || Math.abs(Date.parse(time)) > 253402300799999 ||
-        !Number.isInteger(port) || typeof approved !== 'boolean') { skipped++; return }
-    const decision = type === 'TCP' ? (approved ? 'Listed' : 'Unlisted') :
-      blocked === true ? 'Blocked' : approved ? 'Approved' : 'Warning'
-    const row = {time,type,host,port,pid:Number.isInteger(pid) ? pid : '',decision,session,approval:typeof approval==='string'?approval.slice(0,20):'',agent:typeof agent === 'string' ? agent.slice(0,48) : label}
-    Object.defineProperty(row,'ms',{value:Date.parse(time)})
+  function add(event,session='Live') {
+    const row = auditRow(event,session,label)
+    if (!row) { skipped++; return }
+    store(row)
+  }
+  function store(row) {
     if (files.length && rows.length >= 100000) throw Error('History exceeds 100,000 events. Select fewer segments.')
     rows[total++ % 100000] = row
   }
-  let remaining = 64 * 1024 * 1024
-  for (const file of files) {
-    const stat = statSync(file)
-    remaining -= stat.size
-    if (!stat.isFile() || remaining < 0) throw Error('Select regular audit files totaling at most 64 MiB.')
-    const lines = createInterface({input:createReadStream(file),crlfDelay:Infinity})
-    for await (const line of lines) {
-      if (line.length > 8192) { skipped++; continue }
-      let event
-      try { event = JSON.parse(line) } catch { skipped++; continue }
-      if (event) add(event,basename(file))
-      else skipped++
-    }
-  }
+  skipped = await readAudit(files,store)
   if (files.length) rows.sort((a,b)=>a.ms-b.ms)
   let origin
   const server = http.createServer(async (req,res)=>{

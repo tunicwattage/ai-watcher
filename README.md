@@ -24,6 +24,30 @@ Open the **private dashboard link** printed in your terminal. The demo loads 120
 
 ![Synthetic traffic in the local dashboard](docs/history.png)
 
+## Review traffic in the terminal
+
+Available on `main` after v0.6.0-beta.1. Try a report with the bundled sample before configuring an agent.
+
+```sh
+node watch.mjs --review examples/demo.ndjson --alerts --limit 5
+```
+
+For a live session, supply your own trusted domain list. Choose a **dedicated new directory** under a private parent outside shared projects. Reuse that directory across launches.
+
+```sh
+node watch.mjs --journal ../watcher-private --allow domains.local.txt -- codex
+node watch.mjs --review ../watcher-private --since 24h --alerts
+node watch.mjs --review ../watcher-private --since 7d --agent Codex --limit 50
+node watch.mjs --review ../watcher-private --json
+```
+
+The first command monitors proxy traffic and warns about unlisted requests. Add `--block` before `--allow` to refuse those requests. No dashboard is needed. Run review from another terminal or after the session. It prints one report and exits without starting a server. To check daily, schedule the second command with absolute paths in your OS scheduler. Protect any saved reports separately.
+
+* **Retention** is four 1 MiB segments per journal, including the active file. Rotation deletes the oldest segment. Short sessions append to the latest segment. Quiet periods do not expire data. A busy journal may cover less than the requested window. Remove the dedicated directory when you no longer need its history and all writers have stopped.
+* **Privacy** — Records contain UTC time, agent label, host, port, protocol and policy outcome. They omit PID, paths, credentials, headers and bodies. Hosts can still identify sensitive work. Unix directories and files must be owner-only. Restrict Windows access with ACLs. Use a separate directory for each simultaneous writer. After an abrupt exit, check the PID in `.writer.lock` and remove that lock only after confirming the writer stopped.
+* **Filters** — Omit `--since` for all retained events. Use minutes, hours or days such as `30m`, `24h` or `7d`. Agent labels match exactly. `--alerts` includes warnings, blocked attempts and unlisted TCP peers. Counts cover all matches. Newest events appear first, with 20 shown by default and a `--limit` range of 1–1000. JSON uses the same display limit. Invalid lines are counted separately.
+* **Existing logs** — Use `node watch.mjs --review first.jsonl second.jsonl` for older audit files. Choose up to 64 MiB of input and 100,000 matches per report. Use either `--journal` or `--audit` when recording. The existing `--history` command opens a web dashboard.
+
 ## Monitor your first command
 
 Create a private `domains.local.txt` with your approved hosts, one per line. Replace the example names with the services your agent needs.

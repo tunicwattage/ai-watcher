@@ -13,12 +13,14 @@ import { createWatcher } from './proxy.mjs'
 import { dashboard } from './dashboard.mjs'
 import { startTray } from './tray.mjs'
 import { monitor } from './monitor.mjs'
+import { journal, review } from './journal.mjs'
 import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--risk settings.json] [--tray] [--notify] [--tcp] [--block | --ask] [--proxy-auth] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
+const usage = 'Usage: node watch.mjs [--risk settings.json] [--tray] [--notify] [--tcp] [--block | --ask] [--proxy-auth] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--journal DIR | --audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --review DIR-or-FILE... [--since 24h] [--alerts] [--agent NAME] [--limit N] [--json]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
+  if (argv[0] === '--review') return review(argv.slice(1))
   let risk
   if (argv[0] === '--risk') {
     argv.shift()
@@ -38,18 +40,18 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--proxy-auth','--device','--device-all','--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--proxy-auth','--device','--device-all','--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--journal','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
-    if (['--profile','--audit','--rules','--rotate-mb','--keep'].includes(name)) {
+    if (['--profile','--journal','--audit','--rules','--rotate-mb','--keep'].includes(name)) {
       const value = argv.shift()
       if (!value || value.startsWith('--')) throw Error(usage)
       if (['--rotate-mb','--keep'].includes(name) && !/^[1-9]\d{0,5}$/.test(value)) throw Error(usage)
       options[name] = value
     }
   }
-  if ((flags.has('--keep') && !flags.has('--rotate-mb')) ||
+  if ((flags.has('--journal') && flags.has('--audit')) || (flags.has('--keep') && !flags.has('--rotate-mb')) ||
       (flags.has('--rotate-mb') && !flags.has('--audit'))) throw Error(usage)
   const desktop = flags.has('--notify') ? notifier() : null
   const tcp = flags.has('--tcp')
@@ -81,7 +83,7 @@ async function main(argv) {
   if (rules.block) block = true
   const approved = rules.approved
   const route = device ? null : routes(process.env)
-  const audit = auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))
+  const audit = options['--journal'] ? journal(options['--journal']) : auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))
   const alert = event => {
     console.error(event.type === 'TCP' ? '[ai-watcher] UNLISTED TCP PEER' : '[ai-watcher] UNAPPROVED', JSON.stringify(event))
     desktop?.(event)

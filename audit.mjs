@@ -1,3 +1,7 @@
+import { createReadStream, statSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+import { basename } from 'node:path'
+
 import { openSync, writeFileSync, closeSync, fstatSync, lstatSync, unlinkSync } from 'node:fs'
 
 export function auditFile(path, limit = 0, keep = 0) {
@@ -38,4 +42,36 @@ export function auditFile(path, limit = 0, keep = 0) {
     },
     close() { closeSync(fd) }
   }
+}
+
+export function auditRow(event,session,label='') {
+  const {time,type,host,port,pid,approved,blocked,agent,approval} = event
+  if (!['CONNECT','HTTP','TCP'].includes(type) || typeof host !== 'string' ||
+      host.length > 253 || typeof time !== 'string' || !Number.isFinite(Date.parse(time)) || Math.abs(Date.parse(time)) > 253402300799999 ||
+      !Number.isInteger(port) || typeof approved !== 'boolean') return
+  const decision = type === 'TCP' ? (approved ? 'Listed' : 'Unlisted') :
+    blocked === true ? 'Blocked' : approved ? 'Approved' : 'Warning'
+  const row = {time,type,host,port,pid:Number.isInteger(pid) ? pid : '',decision,session,approval:typeof approval==='string'?approval.slice(0,20):'',agent:typeof agent === 'string' ? agent.slice(0,48) : label}
+  Object.defineProperty(row,'ms',{value:Date.parse(time)})
+  return row
+}
+
+export async function readAudit(files,add) {
+  let skipped = 0
+  let remaining = 64 * 1024 * 1024
+  for (const file of files) {
+    const stat = statSync(file)
+    remaining -= stat.size
+    if (!stat.isFile() || remaining < 0) throw Error('Select regular audit files totaling at most 64 MiB.')
+    const lines = createInterface({input:createReadStream(file,{end:Math.max(0,stat.size-1)}),crlfDelay:Infinity})
+    for await (const line of lines) {
+      if (line.length > 8192) { skipped++; continue }
+      let event
+      try { event = JSON.parse(line) } catch { skipped++; continue }
+      const row = event && auditRow(event,basename(file))
+      if (row) add(row)
+      else skipped++
+    }
+  }
+  return skipped
 }

@@ -16,3 +16,7 @@ ai-watcher-rules.json
 *.p8
 *.gpg
 *.kdbx
+
+# Local journal metadata
+.ai-watcher-journal-v1
+.writer.lock
