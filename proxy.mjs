@@ -11,7 +11,7 @@ function headers(input) {
   return result
 }
 
-export function createWatcher(approved, alert, route = () => null, audit = () => {}) {
+export function createWatcher(approved, alert, route = () => null, audit = () => {}, block = false) {
   function destination(target, tunnel) {
     if (tunnel && !/^(?:\[[\da-f:.]+\]|[^:/@?#\\\s]+):\d+$/i.test(target))
       throw Error('Invalid authority')
@@ -23,15 +23,21 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
     if (!port) throw Error('Invalid port')
     const event = { time: new Date().toISOString(), host, port,
       type: tunnel ? 'CONNECT' : 'HTTP', approved: approved(host) }
+    event.blocked = block && !event.approved
     audit(event)
     if (!event.approved) alert(event)
-    return {host, port, url}
+    return {host, port, url, blocked:event.blocked}
   }
 
   const server = http.createServer((req, res) => {
     let dest
     try { dest = destination(req.url, false) }
     catch { res.writeHead(400).end(); return }
+    if (dest.blocked) {
+      req.resume()
+      res.writeHead(403, {connection:'close'}).end('Blocked by AI Watcher')
+      return
+    }
     const {host, port, url} = dest
     const parent = route(host, port, false)
     const upstream = (parent?.transport ?? http).request({
@@ -57,6 +63,10 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
     client.on('error', () => client.destroy())
     try { dest = destination(req.url, true) }
     catch { client.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return }
+    if (dest.blocked) {
+      client.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+      return
+    }
     const {host, port} = dest
     const parent = route(host, port, true)
     const fail = () => client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')

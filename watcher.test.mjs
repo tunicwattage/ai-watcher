@@ -215,3 +215,34 @@ test('TLS server name identifies the parent independently of the origin Host hea
     assert.equal(route('origin.example',443,true).servername,name)
   }
 })
+
+test('blocking refuses HTTP and CONNECT before routing, records both decisions', async t => {
+  const events = []
+  let routed = 0
+  const port = await listen(t,createWatcher(() => false,()=>{},()=>{routed++},e=>events.push(e),true))
+  const opts = {host:'127.0.0.1',port}
+  const [res] = await once(http.get({...opts,path:'http://example.org/'}),'response')
+  res.resume()
+  assert.equal(res.statusCode,403)
+  const req = http.request({...opts,method:'CONNECT',path:'example.org:443'})
+  req.end()
+  const [reply,socket] = await once(req,'connect')
+  socket.destroy()
+  assert.equal(reply.statusCode,403)
+  assert.equal(routed,0)
+  assert.deepEqual(events.map(e=>e.blocked),[true,true])
+})
+
+test('rotation keeps the latest complete segments and leaves unrelated files alone', t => {
+  const dir = mkdtempSync(join(tmpdir(),'watch-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file = join(dir,'run.jsonl')
+  auditFile(file+'.other').close()
+  const log = auditFile(file,1,2)
+  for (const host of ['one','two','three']) log.write({host})
+  log.close()
+  assert.throws(()=>statSync(file),{code:'ENOENT'})
+  assert.equal(JSON.parse(readFileSync(file+'.000001.jsonl')).host,'two')
+  assert.equal(JSON.parse(readFileSync(file+'.000002.jsonl')).host,'three')
+  assert.equal(statSync(file+'.other').size,0)
+})

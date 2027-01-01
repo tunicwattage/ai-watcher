@@ -1,18 +1,39 @@
-import { openSync, writeFileSync, closeSync } from 'node:fs'
+import { openSync, writeFileSync, closeSync, fstatSync, lstatSync, unlinkSync } from 'node:fs'
 
-// Exclusive creation avoids following existing links or appending to unrelated files.
-export function auditFile(path) {
+export function auditFile(path, limit = 0, keep = 0) {
   if (!path) return {write() {}, close() {}}
-  const fd = openSync(path, 'wx', 0o600)
-  let failed = false
+  const owned = []
+  let fd, size = 0, part = 0, failed = false
+  function next() {
+    const name = part ? path + '.' + String(part).padStart(6,'0') + '.jsonl' : path
+    const fresh = openSync(name, 'wx', 0o600)
+    if (fd !== undefined) closeSync(fd)
+    fd = fresh
+    size = 0
+    part++
+    if (!keep) return
+    owned.push({name,stat:fstatSync(fd,{bigint:true})})
+    if (owned.length > keep) {
+      const old = owned.shift()
+      const now = lstatSync(old.name,{bigint:true})
+      if (now.ino !== old.stat.ino || now.dev !== old.stat.dev || !now.isFile())
+        throw Error('Audit segment replaced')
+      unlinkSync(old.name)
+    }
+  }
+  next()
   return {
-    write({time,type,host,port,approved,pid}) {
+    write({time,type,host,port,approved,pid,blocked}) {
       if (failed) return
       try {
-        writeFileSync(fd, JSON.stringify({time,type,host,port,approved,pid}) + '\n')
+        const line = JSON.stringify({time,type,host,port,approved,pid,blocked}) + '\n'
+        const bytes = Buffer.byteLength(line)
+        if (limit && size && size + bytes > limit) next()
+        writeFileSync(fd, line)
+        size += bytes
       } catch {
         failed = true
-        console.error('[ai-watcher] Audit write failed. Continuing without file logging.')
+        console.error('[ai-watcher] Audit write or rotation failed. Continuing without file logging.')
       }
     },
     close() { closeSync(fd) }

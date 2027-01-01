@@ -10,29 +10,38 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--audit new.jsonl] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]'
+const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]'
 async function main(argv) {
-  let desktop, path, tcp, stop
-  while (['--notify','--tcp','--audit'].includes(argv[0])) {
-    if (argv[0] === '--tcp') { argv.shift(); tcp = true; continue }
-    if (argv.shift() === '--notify') desktop = notifier()
-    else {
-      path = argv.shift()
-      if (!path || path.startsWith('--')) throw Error(usage)
+  const flags = new Set()
+  const options = {}
+  while (['--notify','--tcp','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+    const name = argv.shift()
+    if (flags.has(name)) throw Error(usage)
+    flags.add(name)
+    if (['--audit','--rotate-mb','--keep'].includes(name)) {
+      const value = argv.shift()
+      if (!value || value.startsWith('--')) throw Error(usage)
+      if (name !== '--audit' && !/^[1-9]\d{0,5}$/.test(value)) throw Error(usage)
+      options[name] = value
     }
   }
+  if ((flags.has('--keep') && !flags.has('--rotate-mb')) ||
+      (flags.has('--rotate-mb') && !flags.has('--audit'))) throw Error(usage)
+  const desktop = flags.has('--notify') ? notifier() : null
+  const tcp = flags.has('--tcp'), block = flags.has('--block')
+  let stop
   const [source, file, separator, command, ...args] = argv
   if (source === '--help') return console.log(usage)
   if (!command || separator !== '--' || !['--allow','--claude','--codex'].includes(source))
     throw Error(usage)
   const approved = policy(source, readFileSync(file, 'utf8'))
   const route = routes(process.env)
-  const audit = auditFile(path)
+  const audit = auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))
   const alert = event => {
     console.error(event.type === 'TCP' ? '[ai-watcher] UNLISTED TCP PEER' : '[ai-watcher] UNAPPROVED', JSON.stringify(event))
     desktop?.(event)
   }
-  const server = createWatcher(approved, alert, route, audit.write)
+  const server = createWatcher(approved, alert, route, audit.write, block)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {
@@ -42,6 +51,7 @@ async function main(argv) {
       if (/^(http|https|all|no)_proxy$/i.test(key)) delete env[key]
     Object.assign(env, {HTTP_PROXY: proxy, HTTPS_PROXY: proxy,
       http_proxy: proxy, https_proxy: proxy, NODE_USE_ENV_PROXY: '1'})
+    if (block) console.error('[ai-watcher] Blocking unapproved proxy requests. Direct traffic remains outside enforcement.')
     console.error(tcp ? '[ai-watcher] Sampling established TCP peers by IP alongside proxy traffic.' : '[ai-watcher] Watching proxy traffic only. Direct connections are invisible.')
     const child = spawn(command, args, {env, stdio: 'inherit'})
     if (tcp && child.pid) stop = monitor(child.pid,server.address().port,event => {
