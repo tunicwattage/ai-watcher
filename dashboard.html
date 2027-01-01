@@ -36,7 +36,7 @@ td button,#edits button{font-size:13px;padding:5px 9px}#edits div{display:flex;a
 const el=id=>document.getElementById(id)
 const key=location.hash.slice(1)
 let offset=0, paused=false, version=0, timer
-let edits=[]
+let edits=[], scope='this session'
 function button(label,fn){
   const b=document.createElement('button')
   b.textContent=label
@@ -62,14 +62,14 @@ function bars(id,values,max){
   }
 }
 async function change(host,action){
-  if(!confirm('Apply '+action+' to '+host+' on all ports for this session?'))return
+  if(!confirm('Apply '+action+' to '+host+' on all ports for '+scope+'?'))return
   try{
     const res=await fetch('/rules',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({host,action})})
     if(!res.ok)throw Error()
     el('feedback').textContent=host+' · '+action+' applied to future requests.'
     el('host').value=''
     load()
-  }catch{el('feedback').textContent='Rule rejected. Check the exact lowercase hostname, Codex denies and session access.'}
+  }catch{el('feedback').textContent='Rule rejected. Check the exact lowercase hostname, Codex denies and profile or session access. Reload a profile changed by another session.'}
 }
 el('edit').onsubmit=e=>{e.preventDefault();change(el('host').value.trim().toLowerCase(),el('action').value)}
 el('save').onclick=()=>{
@@ -96,9 +96,10 @@ async function load(){
     bars('hosts',data.top,data.matches)
     bars('types',Object.entries(data.protocols),data.matches)
     if(data.rules){
+      scope=data.profile?'saved profile '+data.profile:'this session'
       edits=data.rules
       el('manage').hidden=el('actions').hidden=false
-      el('summary').textContent='Manage session rules ('+edits.length+')'
+      el('summary').textContent='Manage '+scope+' ('+edits.length+')'
       el('edits').replaceChildren()
       for(const rule of edits){
         const div=document.createElement('div')

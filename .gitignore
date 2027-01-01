@@ -3,3 +3,7 @@ node_modules/
 *.local.*
 *.jsonl
 /dist/
+
+*.profile.json
+*.profile.json.*
+ai-watcher-rules.json

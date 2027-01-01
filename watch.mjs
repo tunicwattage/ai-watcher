@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { detectAgent, autoSource, runningAgents } from './agent.mjs'
+import { openProfile } from './profile.mjs'
 import { policy, managedPolicy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
@@ -12,7 +13,7 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard | --manage] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect'
+const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
   if (argv[0] === '--detect' && argv.length === 1) {
     const found = await runningAgents()
@@ -27,11 +28,11 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
-    if (['--audit','--rules','--rotate-mb','--keep'].includes(name)) {
+    if (['--profile','--audit','--rules','--rotate-mb','--keep'].includes(name)) {
       const value = argv.shift()
       if (!value || value.startsWith('--')) throw Error(usage)
       if (['--rotate-mb','--keep'].includes(name) && !/^[1-9]\d{0,5}$/.test(value)) throw Error(usage)
@@ -41,8 +42,13 @@ async function main(argv) {
   if ((flags.has('--keep') && !flags.has('--rotate-mb')) ||
       (flags.has('--rotate-mb') && !flags.has('--audit'))) throw Error(usage)
   const desktop = flags.has('--notify') ? notifier() : null
-  const tcp = flags.has('--tcp'), block = flags.has('--block')
+  const tcp = flags.has('--tcp')
+  let block = flags.has('--block')
   let stop
+  const profile = options['--profile']
+  const resume = profile && argv[0] === '--'
+  if (resume && options['--rules']) throw Error('Use --rules only when creating a profile')
+  if (resume) argv.unshift('--allow','')
   const automatic = argv[0] === '--auto'
   if (automatic) argv.splice(1,0,'')
   let [source, file, separator, command, ...args] = argv
@@ -52,8 +58,10 @@ async function main(argv) {
   const agent = detectAgent(command,args)
   if (automatic) [source,file] = autoSource(agent)
   console.error('[ai-watcher] Command label:',agent)
-  const base = policy(source, readFileSync(file, 'utf8'))
-  const rules = managedPolicy(base, options['--rules'] ? JSON.parse(readFileSync(options['--rules'],'utf8')) : [])
+  const edits = options['--rules'] ? JSON.parse(readFileSync(options['--rules'],'utf8')) : []
+  const rules = profile ? openProfile(profile,agent,resume ? null : {source,file,block,rules:edits}) :
+    managedPolicy(policy(source,readFileSync(file,'utf8')),edits)
+  if (rules.block) block = true
   const approved = rules.approved
   const route = routes(process.env)
   const audit = auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))

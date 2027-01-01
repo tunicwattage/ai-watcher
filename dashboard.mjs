@@ -87,7 +87,7 @@ export async function dashboard(files = [], block = false, rules = null, label =
         items.push(rules ? {...row, current:rules.approved(row.host)} : row)
     }
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
-      label,rules:rules?.list(),unique:counts.size,protocols,
+      label,profile:rules?.profile,rules:rules?.list(),unique:counts.size,protocols,
       top:[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5),
       mode,total,skipped,items,matches,blocked,warnings,retained:rows.length
     }))

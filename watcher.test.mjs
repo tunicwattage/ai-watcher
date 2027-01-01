@@ -351,3 +351,25 @@ test('running agent discovery emits only matching names and PIDs',()=>{
   assert.deepEqual(agentProcesses('  81 /usr/bin/codex\n99 node\n100 MyCopilot\n501 Claude.exe\r\n'),
     [{pid:81,agent:'Codex'},{pid:501,agent:'Claude Code'}])
 })
+
+import { openProfile } from './profile.mjs'
+import { writeFileSync } from 'node:fs'
+
+test('profile persists per-agent rules and blocking, rejects stale writes and honors changed denies',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'aw-profile-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const path=join(dir,'work.profile.json'),file=join(dir,'requirements.toml')
+  writeFileSync(file,'[experimental_network.domains]')
+  const init={source:'--codex',file,block:true,rules:[]}
+  const first=openProfile(path,'Codex',init)
+  const stale=openProfile(path,'Codex')
+  first.update({action:'allow',host:'api.example'})
+  const loaded=openProfile(path,'Codex')
+  assert.ok(loaded.block && loaded.approved('api.example'))
+  assert.throws(()=>stale.update({action:'allow',host:'other.example'}))
+  assert.ok(!stale.approved('other.example'))
+  assert.throws(()=>openProfile(path,'Claude Code'))
+  assert.throws(()=>openProfile(path,'Codex',init))
+  writeFileSync(file,'[experimental_network.domains]\n"api.example"="deny"')
+  assert.throws(()=>openProfile(path,'Codex'),/deny/)
+})
