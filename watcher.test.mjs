@@ -330,3 +330,17 @@ test('management requires opt-in, exact origin and bearer token, analytics respe
     assert.equal(result.unique,1)
   }
 })
+
+test('dashboard binds executable content to a hash and refuses rule edits in history',async t=>{
+  const panel=await dashboard(['example.txt'],false,managedPolicy(()=>false))
+  t.after(()=>panel.close())
+  const [url,key]=panel.url.split('#')
+  const page=await fetch(url)
+  assert.match(page.headers.get('content-security-policy'),/script-src 'sha256-/)
+  assert.equal(page.headers.get('cache-control'),'no-store')
+  const reply=await fetch(url+'rules',{method:'POST',headers:{Origin:new URL(url).origin,
+    Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:JSON.stringify({host:'test.example',action:'allow'})})
+  assert.equal(reply.status,403)
+  await assert.rejects(dashboard(['.']),/regular audit files/)
+})

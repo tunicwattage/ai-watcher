@@ -1,7 +1,7 @@
 import http from 'node:http'
 import { once } from 'node:events'
-import { randomBytes } from 'node:crypto'
-import { createReadStream, readFileSync } from 'node:fs'
+import { randomBytes, createHash } from 'node:crypto'
+import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { basename } from 'node:path'
 
@@ -10,6 +10,8 @@ export async function dashboard(files = [], block = false, rules = null, label =
   const mode = files.length ? 'History' : block ? 'Blocking' : 'Monitoring'
   const token = randomBytes(24).toString('hex')
   const page = readFileSync(new URL('./dashboard.html', import.meta.url))
+  const inline = page.toString().split('<script>')[1].split('</script>')[0].replaceAll('\r\n','\n')
+  const scriptHash = createHash('sha256').update(inline).digest('base64')
   const rows = []
   let skipped = 0, total = 0
   function add({time,type,host,port,pid,approved,blocked,agent},session='Live') {
@@ -22,9 +24,14 @@ export async function dashboard(files = [], block = false, rules = null, label =
     if (files.length && rows.length >= 100000) throw Error('History exceeds 100,000 events. Select fewer segments.')
     rows[total++ % 100000] = row
   }
+  let remaining = 64 * 1024 * 1024
   for (const file of files) {
+    const stat = statSync(file)
+    remaining -= stat.size
+    if (!stat.isFile() || remaining < 0) throw Error('Select regular audit files totaling at most 64 MiB.')
     const lines = createInterface({input:createReadStream(file),crlfDelay:Infinity})
     for await (const line of lines) {
+      if (line.length > 8192) { skipped++; continue }
       let event
       try { event = JSON.parse(line) } catch { skipped++; continue }
       if (event) add(event,basename(file))
@@ -36,7 +43,8 @@ export async function dashboard(files = [], block = false, rules = null, label =
   const server = http.createServer(async (req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Referrer-Policy','no-referrer')
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+    res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`)
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin')
     res.setHeader('X-Content-Type-Options','nosniff')
     if (req.headers.host !== origin.slice(7) ||
         (req.headers.origin && req.headers.origin !== origin)) return res.writeHead(403).end()
@@ -61,6 +69,7 @@ export async function dashboard(files = [], block = false, rules = null, label =
       return res.writeHead(403).end()
     const params = new URLSearchParams(req.url.slice(8))
     const term = (params.get('q') || '').toLowerCase()
+    if (term.length > 256) return res.writeHead(400).end()
     const filter = params.get('filter')
     const offset = Math.max(0,Number(params.get('offset')) || 0)
     const items = [], counts = new Map()
@@ -74,7 +83,8 @@ export async function dashboard(files = [], block = false, rules = null, label =
       protocols[row.type]++
       if (row.decision === 'Blocked') blocked++
       if (['Warning','Unlisted'].includes(row.decision)) warnings++
-      if (matches++ >= offset && items.length < 50) items.push(row)
+      if (matches++ >= offset && items.length < 50)
+        items.push(rules ? {...row, current:rules.approved(row.host)} : row)
     }
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
       label,rules:rules?.list(),unique:counts.size,protocols,
@@ -82,6 +92,8 @@ export async function dashboard(files = [], block = false, rules = null, label =
       mode,total,skipped,items,matches,blocked,warnings,retained:rows.length
     }))
   })
+  server.requestTimeout = 10000
+  server.maxConnections = 64
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   origin = 'http://127.0.0.1:'+server.address().port

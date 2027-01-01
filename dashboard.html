@@ -28,7 +28,7 @@ td button,#edits button{font-size:13px;padding:5px 9px}#edits div{display:flex;a
 <p>Changes cover all ports for one exact host. Retry blocked requests after approval. Reset restores the imported policy.</p>
 <form id="edit"><input id="host" aria-label="Exact hostname" maxlength="253" placeholder="api.example.org" required><select id="action" aria-label="Rule"><option value="allow">Allow</option><option value="restrict">Mark unapproved</option></select><button>Apply</button><button type="button" id="save">Export rules</button></form><div id="edits"></div></details>
 <div role="status" id="feedback"></div>
-<div class="panel"><div class="bar"><input id="query" type="search" aria-label="Search events" placeholder="Search host, port, date, PID or file"><select id="filter" aria-label="Decision"><option value="">All decisions</option><option>Approved</option><option>Warning</option><option>Blocked</option><option>Listed</option><option>Unlisted</option></select><button id="pause">Pause</button></div>
+<div class="panel"><div class="bar"><input id="query" maxlength="256" type="search" aria-label="Search events" placeholder="Search host, port, date, PID or file"><select id="filter" aria-label="Decision"><option value="">All decisions</option><option>Approved</option><option>Warning</option><option>Blocked</option><option>Listed</option><option>Unlisted</option></select><button id="pause">Pause</button></div>
 <div style="overflow:auto"><table><thead><tr><th>Time (UTC)</th><th>Destination</th><th>Type</th><th>Decision</th><th>PID</th><th>Agent</th><th>Source</th><th id="actions" hidden>Session</th></tr></thead><tbody id="rows"></tbody></table></div>
 <footer><div id="range"></div><div><button id="prev">Previous</button> <button id="next">Next</button></div></footer></div>
 <p style="margin-top:18px">TCP peers are observed by IP. Only proxy requests can be blocked.</p></main>
@@ -121,8 +121,7 @@ async function load(){
       if(data.rules){
         const cell=tr.insertCell()
         if(row.type!=='TCP'){
-          const allowed=edits.find(e=>e.host===row.host)?.action==='allow'
-          const restrict=allowed||row.decision==='Approved'
+          const restrict=row.current
           cell.append(button(restrict?'Restrict':'Approve',()=>change(row.host,restrict?'restrict':'allow')))
         }
       }

@@ -29,14 +29,14 @@ try {
   for (const decision of ['deny','allow']) {
     writeFileSync(join(home,'rules.toml'), '[experimental_network.domains]\n"127.0.0.1"="'+decision+'"')
     const before = calls
-    const child = spawn(process.execPath,[resolve('watch.mjs'),'--codex','rules.toml','--',
+    const child = spawn(process.execPath,[resolve('watch.mjs'),'--auto','--',
       'codex','exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only',
       '-c','check_for_update_on_startup=false','-c','analytics.enabled=false',
       '-c','model_provider="fixture"','-c','model_providers.fixture.name="Fixture"',
       '-c','model_providers.fixture.wire_api="responses"',
       '-c','model_providers.fixture.base_url="http://127.0.0.1:'+port+'/v1"',
       '-m','gpt-5','Reply WATCH_OK without using any tools.'],{
-      cwd:home,env:{PATH:process.env.PATH,HOME:home,CODEX_HOME:home},timeout:25000})
+      cwd:home,env:{AI_WATCHER_CODEX_REQUIREMENTS:join(home,'rules.toml'),PATH:process.env.PATH,HOME:home,CODEX_HOME:home},timeout:25000})
     let output = '', log = ''
     child.stdout.on('data', chunk => output += chunk)
     child.stdin.end()
