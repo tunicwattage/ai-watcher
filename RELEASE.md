@@ -1,10 +1,10 @@
 # Manual release checklist
 
-0.4.0 is a development build. No public release or tag is implied by this document. The repository uses local checks and direct Git commits.
+0.5.0 is a development build. No public release or tag is implied by this document. The repository uses local checks and direct Git commits.
 
 | Target | Evidence available | Outstanding checks |
 | --- | --- | --- |
-| Linux x64 | Node 24, Chromium history filters, Xvfb with GTK 3 and Trayer, Dunst, CLI and TCP sampling | Debian install with real Node package dependency and standard ownership, publisher signature |
+| Linux x64 | Node 24, Chromium history filters, Xvfb with GTK 3 and Trayer, Dunst, CLI and TCP sampling | Debian install with standard ownership and packaged runtime, publisher signature |
 | Windows | PowerShell helper source, launch command tests and cross-built NSIS payload | Native Windows 10/11 install, tray, notification, TCP, uninstall and trusted Authenticode verification |
 | macOS | AppKit JXA helper source, launch command tests and portable ZIP payload | Native Apple silicon and Intel runs, menu permissions, TCP, pkgbuild, signing, notarization and uninstall |
 

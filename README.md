@@ -6,9 +6,41 @@ Get a terminal warning when a command requests a destination outside your approv
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Release checklist](RELEASE.md) · [Apache-2.0](LICENSE)
 
+## Start with the standalone build
+
+The development installers bundle a private Node runtime. No separate Node.js installation is needed to run AI Watcher. The agent itself may have additional requirements. Use the installed launcher below or substitute `node watch.mjs` from a source checkout. On Windows run the installed ai-watcher.cmd using its full path. See the [installation guide](installers/README.md).
+
+```sh
+ai-watcher --ask --notify --allow domains.txt -- codex
+ai-watcher --device --dashboard --allow addresses.txt
+ai-watcher --risk risk.example.json --history run.jsonl
+```
+
+## Approval before forwarding
+
+`--ask` opens a private dashboard endpoint. Open its terminal link or use --tray. For an unlisted HTTP request or CONNECT tunnel, choose **Allow once** to continue the held request or **Deny** to refuse it. The client may time out first. The watcher waits up to 30 seconds, holds at most 32 requests and rejects overflow, expiration and explicit restrictions. Approved policy entries continue immediately. --ask and --block are alternative modes. Use --manage as well only if you want to edit future policy decisions.
+
+![One-time approval of a local test request](docs/approvals.png)
+
+One approval covers one HTTP request or the full lifetime of a CONNECT tunnel. It does not authorize future connections or change the list. A tunnel may carry many HTTPS requests. Review the host and port carefully. A local process other than your agent could have generated the prompt. No URL path or request body appears in the prompt. If you create a profile in ask mode, its saved default is blocking. Pass --ask again when reopening to enable interactive decisions.
+
+## Device observation
+
+Use --device without a child command to rescan visible recognized agent processes and descendants approximately every second. Use --device-all only when authorized to observe TCP metadata for other visible applications. Other programs share the label Other process. Neither mode launches a proxy or changes traffic. Both take one explicit policy file. Add --notify, --audit, --dashboard or --tray if desired. Stop with Ctrl+C.
+
+These modes compare literal peer IPs against the supplied rules. A domain-only list will generally produce unlisted IP observations. No hostname or direction is inferred. The OS may hide socket owners, and short-lived connections, UDP and generic interpreter processes can be missed. Use --ask with a launched agent for proxy enforcement.
+
+## Review priority and anomaly signals
+
+The dashboard calculates a 0–100 review score from the filtered records. Any unblocked proxy warning contributes 35 points, any unlisted TCP peer 15 and any blocked attempt 10. Each signal adds 10 points up to four signals. The score is a triage heuristic, not a probability, verdict or blocking rule. A zero score cannot prove safety.
+
+Each agent label is evaluated separately in fixed UTC minutes. Signals are five or more unapproved proxy attempts, eight or more unique destinations, or a volume spike of at least four times the previous five-minute average. A spike requires five prior minutes of coverage, at least five prior events and at least five current events. Empty minutes count as zero. History combines files sharing the same agent label. Open **Anomalies** to see the five most recent signals and point totals. Filters and retention affect the baseline.
+
+To customize, use [risk.example.json](risk.example.json) with --risk as the first option. Omitted keys use defaults. Thresholds accept integers 1–100 and weights accept 0–100. Setting a weight to zero suppresses its score contribution.
+
 ## Profiles and tray
 
-Use Node.js 22+ and run `npm ci --ignore-scripts` once from the checkout. Put profiles and logs in a trusted private directory outside shared projects. For example, with a local domains.txt file, create a Codex profile and then reuse it on the second launch.
+For a source checkout use Node.js 22+ and run `npm ci --ignore-scripts` once from the checkout. Put profiles and logs in a trusted private directory outside shared projects. For example, with a local domains.txt file, create a Codex profile and then reuse it on the second launch.
 
 ```sh
 node watch.mjs --tray --manage --block --profile work.profile.json --allow domains.txt -- codex
@@ -57,7 +89,7 @@ After installing dependencies with `npm ci`, run a command from the checkout. Re
 node watch.mjs --dashboard --audit run.jsonl --rotate-mb 10 --keep 5 --allow example.txt -- codex
 ```
 
-Open the private URL printed to stderr on the same machine. The link contains a secret that permits changes when --manage is enabled. Keep it out of shared logs and screenshots. The server is read-only unless --manage is selected. It binds to 127.0.0.1 and stops with the child. It refreshes every two seconds and retains the most recent 100,000 events in memory. Pause stops automatic refresh while collection continues.
+Open the private URL printed to stderr on the same machine. The link contains a secret that can authorize requests under --ask and edit policy under --manage. Keep it out of shared logs and screenshots. Without either option the server is read-only. It binds to 127.0.0.1 and stops with the child. It refreshes every two seconds and retains the most recent 100,000 events in memory. Pause stops automatic refresh while collection continues. Pause is disabled while using --ask.
 
 ![Live dashboard with a blocked test request](docs/dashboard.png)
 

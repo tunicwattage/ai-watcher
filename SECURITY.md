@@ -1,4 +1,4 @@
-# Security notes through 0.4.0
+# Security notes through 0.5.0
 
 This is a maintainer review of the watcher, dashboard, policy readers, logging and build scripts. It is not an independent audit. Use on a trusted, single-user computer with trusted policies, system utilities and installation directories.
 
@@ -10,6 +10,12 @@ This is a maintainer review of the watcher, dashboard, policy readers, logging a
 * Limits include 512 edits, 1 KiB edit requests, 100,000 retained events, 64 MiB total regular history input and 8,192 characters per history line. A malformed record is skipped. Disk write failures are reported and monitoring continues. A fresh process cannot resume an existing audit file.
 * Linux tests covered the real Codex CLI against a local model fixture, native TCP sampling, a Dunst notification, Chromium approval, retry, export and reset, and packaged CLI checks. npm audit --omit=dev reported no known advisories for the locked dependency at review time. Repeat before releasing.
 * Development signing uses a temporary key and a self-signed test certificate. The private key is removed on normal completion. Development signatures only check consistency against that test key. They do not establish publisher identity. Never add the test certificate to a system trust store.
+
+## Additional controls in 0.5.0
+
+The --ask dashboard secret permits single-transaction approvals even without --manage. Never share it. A malicious or unrelated local client can generate convincing prompts or consume pending slots. Deny unfamiliar destinations. Approval only governs proxy forwarding. The device modes inspect established sockets passively and cannot enforce policy. Avoid collecting unrelated process metadata without consent. Risk scores are heuristic and rely on visibility, time windows and policy accuracy.
+
+Bundled runtimes must be updated by rebuilding. Verify archive pins against official release metadata before each release. The installed private Node binary is a general-purpose interpreter. Do not grant it elevation or broad executable allowlist exceptions.
 
 ## Remaining risks and release gates
 

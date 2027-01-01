@@ -1,0 +1,9 @@
+{
+  "burst": 5,
+  "fanout": 8,
+  "spike": 4,
+  "warningWeight": 35,
+  "peerWeight": 15,
+  "blockedWeight": 10,
+  "anomalyWeight": 10
+}

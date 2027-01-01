@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — development build
+
+* Added one-time, pre-forwarding proxy prompts with expiry and explicit-deny precedence.
+* Added observation of existing and newly detected agent trees, plus separately enabled all-process TCP monitoring.
+* Added configurable review priority, repeated-attempt signals, destination counts and rolling volume comparisons.
+* Bundled a pinned private runtime in each installer. Existing agent dependencies and desktop helpers remain separate.
+* Preserved 0.4.0 profiles and saved logs. No public launch or trusted publisher signing has occurred.
+
 ## 0.4.0 — development build
 
 * Added persistent profiles for recognized agents. A profile remembers its base policy path, blocking default and exact overrides. Existing commands keep their previous session-only behavior.

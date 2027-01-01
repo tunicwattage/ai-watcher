@@ -485,3 +485,15 @@ test('scoring separates agent minutes, detects spikes, bursts and fanout, and ca
   assert.throws(()=>riskSettings({burst:0}))
   assert.throws(()=>riskSettings({typo:1}))
 })
+
+test('a newly restricted destination cannot be released by a stale prompt',async()=>{
+  const rules=managedPolicy(()=>false)
+  const queue=approvals(rules,()=>{})
+  const socket=new net.Socket()
+  const pending=queue.request({host:'fixture.example',type:'CONNECT',port:443},socket)
+  const id=queue.list()[0].id
+  rules.update({host:'fixture.example',action:'restrict'})
+  queue.decide(id,'once')
+  assert.equal(await pending,'refused')
+  socket.destroy()
+})

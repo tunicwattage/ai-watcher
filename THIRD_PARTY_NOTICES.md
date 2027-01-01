@@ -1,5 +1,7 @@
 # Third-party notices
 
+Standalone installers bundle Node.js v24.24.0 from nodejs.org. Each platform executable is accompanied by its complete upstream license and dependency notices in the installation folder under LICENSE-node-PLATFORM. The macOS package includes both architectures.
+
 AI Watcher is licensed under Apache-2.0. Installer payloads include smol-toml 1.9.1 under the BSD 3-Clause license. Its original license is included at node_modules/smol-toml/LICENSE and reproduced below.
 
 Copyright (c) Squirrel Chat et al., All rights reserved.

@@ -1,6 +1,6 @@
 # Architecture and delivery plan
 
-## Implemented through 0.4.0
+## Implemented through 0.5.0
 
 ```text
 Text, Claude or Codex -> policy.mjs -> exact and wildcard sets
@@ -22,6 +22,14 @@ The event recorder sends sanitized metadata to independent audit and dashboard o
 The launcher labels recognized executables and optionally resolves a policy path. A separate --detect command snapshots process names. In --manage mode the dashboard can edit a bounded exact-host override map. Each new request checks the current map, while old rows retain the original decision. A hard Codex deny remains authoritative. State stays in memory unless a profile is selected or changes are exported. Profile writes validate against the current policy, check the prior file under an exclusive lock, replace it atomically and then switch the in-memory rules. Analytics aggregate the same filtered event set used for pagination.
 
 ## Evidence and release gates
+
+### 0.5.0 validation
+
+The --ask queue holds up to 32 unapproved requests before route selection. Authenticated same-origin decisions use one-time IDs and a 30-second deadline. Explicit denials, expiry and overflow fail closed. The final decision is recorded with the original request time and an optional approval outcome. A dashboard authorization applies to one proxy transaction.
+
+Device modes refresh the OS process tree for every TCP sample and resolve the nearest recognized agent ancestor. Device-wide samples are observational. Scoring aggregates the current filtered event window by UTC minute and agent label. No external model or telemetry is used.
+
+Linux checks include 35 automated tests, a pre-existing TCP connection outside the watcher process tree, Chromium one-time approval and denial, the real Codex CLI with a local fixture, and the bundled runtime with node absent from PATH. Windows PE x64 and macOS Mach-O arm64 and x64 payload inspection does not establish native compatibility.
 
 ### 0.4.0 validation
 

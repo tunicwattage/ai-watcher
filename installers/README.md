@@ -1,6 +1,8 @@
 # Local installer builds
 
-These unsigned packages include the CLI, dashboard, dependency and licenses. Install Node.js 22+ first. Build from a trusted checkout with `npm ci --ignore-scripts`. All commands run from the repository root and write into `dist/`. Nothing is published.
+End users do not need to install Node. Each installer includes the CLI, dashboard, dependency, runtime and licenses. Supported builds target Windows x64, Debian-compatible Linux amd64 and macOS arm64 or x64. Linux needs glibc 2.28+ and compatible system libraries. Optional OS helpers are listed in the main README.
+
+Maintainers need Node.js 22+ to build. Build from a trusted checkout with `npm ci --ignore-scripts`. All commands run from the repository root and write into `dist/`. Nothing is published. Builds use curl to fetch the official Node v24.24.0 archives and verify the pinned SHA-256 digests in runtime.sha256 before extracting the executable and license. For offline packaging after npm ci, set AI_WATCHER_RUNTIME_DIR to a trusted directory containing the named archives. Unix packages require tar with xz support and Windows packaging needs unzip. Rebuild to apply Node security updates.
 
 | Target | Command | Build prerequisite |
 | --- | --- | --- |
@@ -11,13 +13,15 @@ These unsigned packages include the CLI, dashboard, dependency and licenses. Ins
 
 ## Install and remove
 
-* Debian or Ubuntu with a packaged nodejs 22+ dependency can use `sudo apt install ./dist/ai-watcher-0.4.0.deb`. Run `ai-watcher --help`. Remove with `sudo apt remove ai-watcher`.
+* Debian or Ubuntu amd64 users can use `sudo apt install ./dist/ai-watcher-0.5.0.deb`. Run `ai-watcher --help`. Remove with `sudo apt remove ai-watcher`.
 * Windows users can run the setup executable as their normal account. In PowerShell use `& "$env:LOCALAPPDATA\Programs\AI Watcher\ai-watcher.cmd" --help`. Remove through Installed Apps. The installer leaves PATH unchanged.
-* macOS users can extract the ZIP and run Install.command alongside its payload. This installs into ~/.local/lib/ai-watcher and links ~/.local/bin/ai-watcher. Add ~/.local/bin to PATH if needed. Remove the link and that application folder to uninstall. The separate pkgbuild target instead installs under /usr/local/bin and /usr/local/lib/ai-watcher. Remove the launcher and that application folder to uninstall the system copy.
+* macOS users can extract the ZIP and run Install.command alongside launcher.sh and its payload. This installs into ~/.local/lib/ai-watcher and installs ~/.local/bin/ai-watcher. Add ~/.local/bin to PATH if needed. Remove the launcher and that application folder to uninstall. The separate pkgbuild target instead installs under /usr/local/bin and /usr/local/lib/ai-watcher. Remove the launcher and that application folder to uninstall the system copy.
 
 Review source and follow your organization's signing requirements. SmartScreen or Gatekeeper may prevent unsigned packages from running. No signing, notarization or automatic updates are included. Keep audit logs outside installation folders.
 
 ## Native acceptance checks
+
+Run `node scripts/check-standalone.mjs PATH_TO_LAUNCHER` with curl available to validate the installed launcher on a PATH without node. The harness itself requires Node and can use the bundled binary.
 
 Run `npm run check:native -- --desktop PATH_TO_INSTALLED_WATCH_MJS` from the checkout on each target OS. The last argument is optional and defaults to the checkout. Use the installed path for release qualification. The interactive command requires a graphical desktop and records success only after operator confirmation. Run the additional checks below before publishing.
 

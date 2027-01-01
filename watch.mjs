@@ -53,6 +53,7 @@ async function main(argv) {
   const desktop = flags.has('--notify') ? notifier() : null
   const tcp = flags.has('--tcp')
   const ask = flags.has('--ask')
+  if (ask && flags.has('--block')) throw Error('Choose --ask or --block')
   let block = ask || flags.has('--block')
   let stop
   const device = flags.has('--device') || flags.has('--device-all')
