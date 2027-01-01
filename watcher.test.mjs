@@ -100,3 +100,36 @@ test('Codex legacy arrays, mixed formats and malformed settings', () => {
   for (const data of ['[', '', legacy+'\ndomains={}', '[experimental_network.domains]\n"x"="ask"'])
     assert.throws(() => policy('--codex', data))
 })
+
+import { notifier } from './notify.mjs'
+
+for (const [platform, executable] of [['linux','notify-send'],['darwin','osascript'],['win32','powershell.exe']]) {
+  test(platform + ' desktop alert uses separate data and a per-host cooldown', () => {
+    let time = 0, calls = 0
+    const send = notifier(platform, (cmd,args,opts,done) => {
+      assert.ok(cmd.endsWith(executable))
+      assert.ok(!opts.shell)
+      assert.match(opts.env?.AI_WATCHER_MESSAGE ?? args.at(-1), /example.org:443/)
+      calls++
+      done()
+    }, () => time)
+    const event = {host:'example.org',port:443}
+    send(event)
+    send(event)
+    send({...event,host:'a.example.org'})
+    assert.equal(calls,2)
+    time += 60000
+    send(event)
+    assert.equal(calls,3)
+  })
+}
+test('missing desktop helper warns once and stops launching helpers', () => {
+  let runs = 0, warnings = 0
+  const send = notifier('linux', (cmd,args,opts,done) => {
+    runs++
+    done(Error('ENOENT'))
+  }, Date.now, () => warnings++)
+  for (const host of ['a.example','b.example']) send({host,port:80})
+  assert.equal(runs,1)
+  assert.equal(warnings,1)
+})
