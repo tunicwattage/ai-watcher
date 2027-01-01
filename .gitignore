@@ -20,3 +20,9 @@ ai-watcher-rules.json
 # Local journal metadata
 .ai-watcher-journal-v1
 .writer.lock
+
+.review-position
+.review-position.tmp
+.review.lock
+.expire.tmp
+.ai-watcher-journal-v1.tmp

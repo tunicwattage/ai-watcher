@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync,
-  unlinkSync, writeFileSync } from 'node:fs'
+  unlinkSync, writeFileSync, readFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { readAudit } from './audit.mjs'
@@ -7,6 +7,25 @@ import { readAudit } from './audit.mjs'
 const segment = /^events-(\d{12})\.jsonl$/
 const marker = '.ai-watcher-journal-v1'
 const lock = '.writer.lock'
+const cursor = '.review-position'
+const day = 86400000
+const internal = new Set([lock,marker,cursor,marker+'.tmp',cursor+'.tmp','.expire.tmp','.review.lock'])
+
+function replace(path, data, temp = path+'.tmp') {
+  writeFileSync(temp,data,{flag:'wx',mode:0o600})
+  try { renameSync(temp,path) } catch (error) { unlinkSync(temp); throw error }
+}
+
+function settings(dir, changes = {}) {
+  const path = join(dir,marker)
+  check(path)
+  const raw = readFileSync(path,'utf8')
+  const {mb,days} = {mb:4,days:0,...JSON.parse(raw || '{}'),...changes}
+  if (!Number.isInteger(mb) || mb < 1 || mb > 64 || !Number.isInteger(days) || days < 0 || days > 3650)
+    throw Error('Invalid journal retention settings')
+  return {mb,days}
+}
+
 
 function check(path, directory = false) {
   const s = lstatSync(path)
@@ -19,8 +38,8 @@ function check(path, directory = false) {
 function segments(dir) {
   check(dir, true)
   check(join(dir,marker))
-  const names = readdirSync(dir).filter(n => n !== lock && n !== marker).sort()
-  if (names.length > 4 || names.some(n => !segment.test(n)))
+  const names = readdirSync(dir).filter(n => !internal.has(n)).sort()
+  if (names.length > 64 || names.some(n => !segment.test(n)))
     throw Error('Expected a dedicated AI Watcher journal directory.')
   return names.map(name => {
     const path = join(dir, name)
@@ -29,39 +48,56 @@ function segments(dir) {
 }
 
 // Keep the same active segment across launches, including short-lived commands.
-export function journal(directory, limit = 1048576) {
+export function journal(directory, limit = 1048576, changes = {}) {
   const dir = resolve(directory)
   try { mkdirSync(dir, {mode:0o700}) } catch (e) { if (e.code !== 'EEXIST') throw e }
   check(dir, true)
   const key = join(dir, lock)
   writeFileSync(key, String(process.pid), {flag:'wx', mode:0o600})
-  let fd, size = 0, files, closed = false
+  let timer, mb, days, fd, size = 0, files, closed = false
   function close() {
     if (closed) return
     closed = true
+    clearInterval(timer)
     process.off('exit', close)
     try { if (fd !== undefined) closeSync(fd) } finally { unlinkSync(key) }
+  }
+  function removeFirst() {
+    const old = files[0]
+    const now = check(old.path)
+    if (now.ino !== old.stat.ino || now.dev !== old.stat.dev) throw Error('Segment replaced')
+    unlinkSync(old.path)
+    files.shift()
   }
   function rotate() {
     const id = (files.at(-1)?.index ?? 0) + 1
     if (id > 999999999999) throw Error('Journal full')
     const path = join(dir, 'events-' + String(id).padStart(12,'0') + '.jsonl')
     if (fd !== undefined) { closeSync(fd); fd = undefined }
-    if (files.length === 4) {
-      const old = files.shift()
-      const now = check(old.path)
-      if (now.ino !== old.stat.ino || now.dev !== old.stat.dev) throw Error('Segment replaced')
-      unlinkSync(old.path)
-    }
+    if (files.length === mb) removeFirst()
     fd = openSync(path, 'wx', 0o600)
     files.push({path,index:id,stat:fstatSync(fd)})
     size = 0
   }
-  try {
-    if (readdirSync(dir).length === 1)
-      writeFileSync(join(dir,marker), '', {flag:'wx',mode:0o600})
-    files = segments(dir)
-    if (files.some(f => f.stat.size > limit)) throw Error('Oversized journal segment')
+  function maintain() {
+    if (fd !== undefined) { closeSync(fd); fd = undefined }
+    if (days) {
+      const cutoff = Date.now() - days*day
+      for (const file of files) {
+        check(file.path)
+        const data = readFileSync(file.path,'utf8')
+        // Preserve line positions so a checkpoint survives mixed-age segments.
+        const fresh = data.split('\n').map(line => {
+          if (!line) return ''
+          try { if (Date.parse(JSON.parse(line).time) >= cutoff) return line } catch {}
+          return ''
+        }).join('\n')
+        if (fresh !== data) {
+          replace(file.path,fresh,join(dir,'.expire.tmp'))
+          file.stat = check(file.path)
+        }
+      }
+    }
     const last = files.at(-1)
     if (last) {
       fd = openSync(last.path,'a+')
@@ -71,6 +107,24 @@ export function journal(directory, limit = 1048576) {
       // Never join a truncated record from a crash to the next event.
       if (size && end[0] !== 10) size = limit
     }
+  }
+  try {
+    if (readdirSync(dir).length === 1)
+      writeFileSync(join(dir,marker), '', {flag:'wx',mode:0o600})
+    files = segments(dir)
+    if (files.some(f => f.stat.size > limit)) throw Error('Oversized journal segment')
+    const config = settings(dir,changes)
+    mb = config.mb
+    days = config.days
+    if (Object.keys(changes).length) replace(join(dir,marker),JSON.stringify(config))
+    while (files.length > mb) removeFirst()
+    maintain()
+    if (days) timer = setInterval(() => {
+      try { maintain() } catch {
+        close()
+        console.error('[ai-watcher] Expiration failed. Continuing without logging.')
+      }
+    },3600000).unref()
     process.once('exit', close)
   } catch (e) { close(); throw e }
   return {close, write({time,type,host,port,approved,blocked,agent}) {
@@ -88,31 +142,98 @@ export function journal(directory, limit = 1048576) {
   }}
 }
 
+const safe = s => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,'?')
+const usage = 'Use --review DIR or FILE... [--since 24h | --since-last-review | --digest daily|weekly [--repeat]] [--alerts] [--agent NAME] [--limit 1..1000] [--json]'
+
 export async function review(args) {
-  const {values,positionals} = parseArgs({args,allowPositionals:true,options:{
+  const {values:v,positionals:paths} = parseArgs({args,allowPositionals:true,options:{
     since:{type:'string'}, limit:{type:'string',default:'20'}, alerts:{type:'boolean'},
-    json:{type:'boolean'}, agent:{type:'string'}
+    json:{type:'boolean'}, agent:{type:'string'}, 'since-last-review':{type:'boolean'},
+    digest:{type:'string'}, repeat:{type:'boolean'}
   }})
-  const span = values.since?.match(/^([1-9]\d{0,4})([mhd])$/)
-  if (!positionals.length || (values.since !== undefined && !span) || !/^(?:[1-9]\d{0,2}|1000)$/.test(values.limit))
-    throw Error('Use --review DIR or FILE... [--since 30m|24h|7d] [--alerts] [--agent NAME] [--limit 1..1000] [--json]')
-  const cutoff = span ? Date.now() - Number(span[1])*({m:60000,h:3600000,d:86400000}[span[2]]) : -Infinity
-  const files = positionals.flatMap(p => lstatSync(p).isDirectory() ? segments(p).map(f=>f.path) : [p])
+  const incremental = v['since-last-review']
+  const span = v.since?.match(/^([1-9]\d{0,4})([mhd])$/)
+  if (!paths.length || (v.since !== undefined && !span) || !/^(?:[1-9]\d{0,2}|1000)$/.test(v.limit) ||
+      (v.digest !== undefined && (!['daily','weekly'].includes(v.digest) || span)) ||
+      (v.repeat && !v.digest) || (incremental && (v.digest || span || v.alerts || v.agent !== undefined ||
+        paths.length !== 1 || !lstatSync(paths[0]).isDirectory()))) throw Error(usage)
+  const interval = v.digest === 'weekly' ? 7*day : day
+  const window = v.digest ? interval : span ? Number(span[1])*({m:60000,h:3600000,d:day}[span[2]]) : Infinity
+  if (incremental) {
+    check(paths[0],true)
+    check(join(paths[0],marker))
+    const key = join(paths[0],'.review.lock')
+    writeFileSync(key,String(process.pid),{flag:'wx',mode:0o600})
+    try { await report(paths,v,window) } finally { unlinkSync(key) }
+    return
+  }
+  await report(paths,v,window)
+  if (v.repeat) {
+    const tick = async () => {
+      try { await report(paths,v,window) }
+      catch (error) { console.error('[ai-watcher] Digest failed:',error.message) }
+      setTimeout(tick,interval)
+    }
+    setTimeout(tick,interval)
+  }
+}
+
+async function report(paths,v,window) {
+  const now = Date.now()
+  const target = v['since-last-review'] && join(paths[0],cursor)
+  let previous = {index:0,line:0}
+  if (target) {
+    try {
+      check(target)
+      previous = JSON.parse(readFileSync(target,'utf8'))
+      if (![previous.index,previous.line].every(n=>Number.isSafeInteger(n) && n>=0))
+        throw Error('Invalid review position')
+    } catch (e) { if (e.code !== 'ENOENT') throw e }
+  }
+  const sources = new Map()
+  for (const path of paths.map(p=>resolve(p))) {
+    if (!lstatSync(path).isDirectory()) {
+      if (!sources.has(path)) sources.set(path,{cutoff:now-window})
+      continue
+    }
+    const {days} = settings(path)
+    const cutoff = now - Math.min(window,days ? days*day : Infinity)
+    for (const file of segments(path)) sources.set(file.path,{index:file.index,cutoff})
+  }
   const counts = {Approved:0,Warning:0,Blocked:0,Listed:0,Unlisted:0}
-  const rows = []
-  const skipped = await readAudit([...new Set(files.map(p=>resolve(p)))], row => {
-    if (row.ms < cutoff || (values.agent !== undefined && row.agent !== values.agent) ||
-        (values.alerts && ['Approved','Listed'].includes(row.decision))) return
-    if (rows.length >= 100000) throw Error('Too many matches. Narrow the review window.')
+  const rows = [], hosts = new Map()
+  let matched = 0, next = previous
+  const limit = Number(v.limit)
+  const newest = (a,b)=>b.time.localeCompare(a.time)
+  const skipped = await readAudit([...sources.keys()],(row,file,line)=>{
+    const {index,cutoff} = sources.get(file)
+    if (target && (index < previous.index || (index === previous.index && line <= previous.line))) return
+    const alert = !['Approved','Listed'].includes(row.decision)
+    if ((v.digest && row.ms > now) || row.ms < cutoff || (v.agent !== undefined && row.agent !== v.agent) || (v.alerts && !alert)) return
+    matched++
     counts[row.decision]++
-    const {time,agent,decision,type,host,port} = row
+    if (v.digest && alert) hosts.set(row.host,(hosts.get(row.host)||0)+1)
+    if (target && rows.length === limit) return
+    next = {index,line}
+    const {agent,decision,type,host,port} = row
     rows.push({time:new Date(row.ms).toISOString(),agent,decision,type,host,port})
+    if (!target && rows.length >= limit*2) { rows.sort(newest); rows.length = limit }
   })
-  rows.sort((a,b)=>b.time.localeCompare(a.time))
-  const events = rows.slice(0,Number(values.limit))
-  if (values.json) return console.log(JSON.stringify({matched:rows.length,skipped,counts,events}))
-  console.log('Matched',rows.length,'| Showing',events.length,'| Invalid records skipped',skipped)
-  console.log(Object.entries(counts).map(([key,n])=>key+' '+n).join(' | '))
-  const safe = s => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,'?')
-  for (const e of events) console.log(e.time,e.decision,e.type,safe(e.host),'port',e.port,safe(e.agent))
+  if (!target) rows.sort(newest)
+  const events = rows.slice(0,limit)
+  const result = {matched,skipped,counts,events}
+  const lines = []
+  if (v.digest) {
+    const top = [...hosts].sort((a,b)=>b[1]-a[1]).slice(0,5)
+    result.digest = {period:v.digest,from:new Date(now-window).toISOString(),to:new Date(now).toISOString(),topAlerts:top}
+    lines.push(v.digest+' digest | '+result.digest.from+' to '+result.digest.to+' | retained records')
+    for (const [host,n] of top) lines.push('Alerts '+n+' '+safe(host))
+  }
+  lines.push('Matched '+matched+' | Showing '+events.length+' | Invalid records skipped '+skipped)
+  lines.push(Object.entries(counts).map(([key,n])=>key+' '+n).join(' | '))
+  for (const e of events) lines.push([e.time,e.decision,e.type,safe(e.host),'port',e.port,safe(e.agent)].join(' '))
+  if (target && matched > limit) lines.push('Run again for the next page.')
+  const output = v.json ? JSON.stringify(result) : lines.join('\n')
+  await new Promise((ok,fail)=>process.stdout.write(output+'\n',error=>error ? fail(error) : ok()))
+  if (target && next !== previous) replace(target,JSON.stringify(next))
 }

@@ -63,13 +63,17 @@ export async function readAudit(files,add) {
     const stat = statSync(file)
     remaining -= stat.size
     if (!stat.isFile() || remaining < 0) throw Error('Select regular audit files totaling at most 64 MiB.')
+    if (!stat.size) continue
+    let ordinal = 0
     const lines = createInterface({input:createReadStream(file,{end:Math.max(0,stat.size-1)}),crlfDelay:Infinity})
     for await (const line of lines) {
+      ordinal++
+      if (!line) continue
       if (line.length > 8192) { skipped++; continue }
       let event
       try { event = JSON.parse(line) } catch { skipped++; continue }
       const row = event && auditRow(event,basename(file))
-      if (row) add(row)
+      if (row) add(row,file,ordinal)
       else skipped++
     }
   }

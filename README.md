@@ -26,27 +26,47 @@ Open the **private dashboard link** printed in your terminal. The demo loads 120
 
 ## Review traffic in the terminal
 
-Available on `main` after v0.6.0-beta.1. Try a report with the bundled sample before configuring an agent.
+These features require the [main branch](https://github.com/tunicwattage/ai-watcher/tree/main) after v0.6.0-beta.1. Run commands from the source folder after `npm ci --ignore-scripts`.
+
+## Record locally
+
+Use your own reviewed domain list and a dedicated private directory outside the checkout. This example monitors Codex and warns on unlisted requests. Add `--block` before `--allow` to refuse them.
 
 ```sh
-node watch.mjs --review examples/demo.ndjson --alerts --limit 5
+node watch.mjs --journal ../watcher-private --journal-mb 8 --expire-days 14 --allow domains.local.txt -- codex
 ```
 
-For a live session, supply your own trusted domain list. Choose a **dedicated new directory** under a private parent outside shared projects. Reuse that directory across launches.
+The journal remembers both limits. Later launches can omit the two settings. Lowering either limit can permanently remove history at startup.
+
+* **Space** — Choose 1–64 MiB with `--journal-mb`. The default is 4. Each segment holds up to 1 MiB. Rotation removes the oldest segment first. Allow extra space for metadata and one temporary segment during cleanup.
+* **Age** — Choose 1–3650 days with `--expire-days`. Zero disables expiration and is the default. Journal directory reviews immediately exclude expired records. The writer removes their content at startup and hourly while running, leaving blank lines to preserve review positions. Malformed records may also be removed. Offline journals stay on disk until the next writer starts. Reading an individual file bypasses journal age filtering.
+* **Privacy** — Hosts, ports, agent labels, UTC times and decisions can be sensitive. Keep the folder owner-only and restrict Windows ACLs. Use a separate folder for each simultaneous writer. Protect redirected terminal output separately.
+
+## Get a daily or weekly digest
+
+Run either command in a separate terminal. The first report appears immediately. Leave it running to see another report every 24 hours or seven days. Ctrl+C stops it. No service or scheduled task is installed.
 
 ```sh
-node watch.mjs --journal ../watcher-private --allow domains.local.txt -- codex
-node watch.mjs --review ../watcher-private --since 24h --alerts
-node watch.mjs --review ../watcher-private --since 7d --agent Codex --limit 50
-node watch.mjs --review ../watcher-private --json
+node watch.mjs --review ../watcher-private --digest daily --repeat
+node watch.mjs --review ../watcher-private --digest weekly --repeat
 ```
 
-The first command monitors proxy traffic and warns about unlisted requests. Add `--block` before `--allow` to refuse those requests. No dashboard is needed. Run review from another terminal or after the session. It prints one report and exits without starting a server. To check daily, schedule the second command with absolute paths in your OS scheduler. Protect any saved reports separately.
+Each rolling window shows decision totals, up to five hosts with the most warnings, blocks or unlisted TCP observations, and the latest 20 matching events. Rotation can shorten coverage. Omit `--repeat` for one report or use absolute paths with an OS scheduler. Add `--json` for one JSON object per report.
 
-* **Retention** is four 1 MiB segments per journal, including the active file. Rotation deletes the oldest segment. Short sessions append to the latest segment. Quiet periods do not expire data. A busy journal may cover less than the requested window. Remove the dedicated directory when you no longer need its history and all writers have stopped.
-* **Privacy** — Records contain UTC time, agent label, host, port, protocol and policy outcome. They omit PID, paths, credentials, headers and bodies. Hosts can still identify sensitive work. Unix directories and files must be owner-only. Restrict Windows access with ACLs. Use a separate directory for each simultaneous writer. After an abrupt exit, check the PID in `.writer.lock` and remove that lock only after confirming the writer stopped.
+## Pick up where you stopped
+
+```sh
+node watch.mjs --review ../watcher-private --since-last-review --limit 50
+```
+
+The first run starts at the oldest retained event. Each successful page advances the journal’s shared `.review-position` only through the displayed rows, in recording order. Run again for the next page. Rotation and expiration can remove unread events. Use one journal and omit time, agent, alert and digest filters in this mode. Ordinary reviews and digests leave the position unchanged.
+
+After an abrupt stop, verify the PID in `.writer.lock` or `.review.lock` is no longer active before removing a stale lock. If a review fails during rotation, retry it.
+
+### Other review options
+
 * **Filters** — Omit `--since` for all retained events. Use minutes, hours or days such as `30m`, `24h` or `7d`. Agent labels match exactly. `--alerts` includes warnings, blocked attempts and unlisted TCP peers. Counts cover all matches. Newest events appear first, with 20 shown by default and a `--limit` range of 1–1000. JSON uses the same display limit. Invalid lines are counted separately.
-* **Existing logs** — Use `node watch.mjs --review first.jsonl second.jsonl` for older audit files. Choose up to 64 MiB of input and 100,000 matches per report. Use either `--journal` or `--audit` when recording. The existing `--history` command opens a web dashboard.
+* **Existing logs** — Use `node watch.mjs --review first.jsonl second.jsonl` for older audit files. Choose up to 64 MiB of input and 1,000 displayed rows per report. Use either `--journal` or `--audit` when recording. The existing `--history` command opens a web dashboard.
 
 ## Monitor your first command
 
