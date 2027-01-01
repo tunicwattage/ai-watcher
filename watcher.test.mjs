@@ -344,3 +344,10 @@ test('dashboard binds executable content to a hash and refuses rule edits in his
   assert.equal(reply.status,403)
   await assert.rejects(dashboard(['.']),/regular audit files/)
 })
+
+import { agentProcesses } from './agent.mjs'
+
+test('running agent discovery emits only matching names and PIDs',()=>{
+  assert.deepEqual(agentProcesses('  81 /usr/bin/codex\n99 node\n100 MyCopilot\n501 Claude.exe\r\n'),
+    [{pid:81,agent:'Codex'},{pid:501,agent:'Claude Code'}])
+})

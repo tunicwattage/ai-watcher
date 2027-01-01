@@ -19,3 +19,24 @@ export function autoSource(agent, env = process.env, home = homedir()) {
     (process.platform === 'win32' ? join(env.ProgramData || 'C:\\ProgramData','OpenAI','Codex','requirements.toml') : '/etc/codex/requirements.toml')]
   throw Error('No automatic policy for this command. Use --allow, --claude or --codex.')
 }
+
+// Read names only. Never request command lines, environment variables or prompts.
+export function agentProcesses(output) {
+  const matches = []
+  for (const line of output.split(/\r?\n/)) {
+    const match = line.trim().match(/^(\d+)\s+(.+)$/)
+    if (!match) continue
+    const agent = detectAgent(match[2])
+    if (agent !== 'Other command') matches.push({pid:Number(match[1]),agent})
+  }
+  return matches
+}
+
+export async function runningAgents() {
+  const {execFileSync} = await import('node:child_process')
+  const windows = process.platform === 'win32'
+  const tool = windows ? join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe') : '/bin/ps'
+  const args = windows ? ['-NoProfile','-NonInteractive','-Command',
+    'Get-Process | ForEach-Object { "$($_.Id) $($_.ProcessName)" }'] : ['-A','-o','pid=,comm=']
+  return agentProcesses(execFileSync(tool,args,{encoding:'utf8',timeout:10000,maxBuffer:8388608}))
+}

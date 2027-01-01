@@ -11,7 +11,7 @@ These unsigned packages include the CLI, dashboard, dependency and licenses. Ins
 
 ## Install and remove
 
-* Debian or Ubuntu with a packaged nodejs 22+ dependency can use `sudo apt install ./dist/ai-watcher-0.2.0.deb`. Run `ai-watcher --help`. Remove with `sudo apt remove ai-watcher`.
+* Debian or Ubuntu with a packaged nodejs 22+ dependency can use `sudo apt install ./dist/ai-watcher-0.3.0.deb`. Run `ai-watcher --help`. Remove with `sudo apt remove ai-watcher`.
 * Windows users can run the setup executable as their normal account. In PowerShell use `& "$env:LOCALAPPDATA\Programs\AI Watcher\ai-watcher.cmd" --help`. Remove through Installed Apps. The installer leaves PATH unchanged.
 * macOS users can extract the ZIP and run Install.command alongside its payload. This installs into ~/.local/lib/ai-watcher and links ~/.local/bin/ai-watcher. Add ~/.local/bin to PATH if needed. Remove the link and that application folder to uninstall. The separate pkgbuild target instead installs under /usr/local/bin and /usr/local/lib/ai-watcher. Remove the launcher and that application folder to uninstall the system copy.
 
@@ -23,3 +23,16 @@ Review source and follow your organization's signing requirements. SmartScreen o
 2. Run `node scripts/check-notification.mjs` and confirm one banner. Run `node scripts/check-tcp.mjs` and verify one descendant event. These two checks exercise checkout code.
 3. Run the live dashboard example in the main README with a real agent, open the private link and check search, filters, pause and resume. End the session, verify the dashboard disconnects and reopen the audit file with --history.
 4. Uninstall, verify the launcher is gone and confirm external audit files remain. Record OS, architecture, Node version and results in ARCHITECTURE.md.
+
+## Signing and verification
+
+Build from a clean checkout. Never commit credentials. The release commands use identities already available to the OS or local keyring. They do not publish anything.
+
+| Command | Required environment and result |
+| --- | --- |
+| `node scripts/sign.mjs windows` | Windows SDK signtool, AI_WATCHER_CERT_THUMBPRINT for the current user's certificate and AI_WATCHER_TIMESTAMP_URL for the HTTPS timestamp authority. Signs and verifies a separate Authenticode executable. |
+| `node scripts/sign.mjs mac` | macOS productsign, pkgutil and AI_WATCHER_INSTALLER_IDENTITY naming a Developer ID Installer certificate. Run against the pkgbuild output. Requires separate notarization and stapling before public release. |
+| `node scripts/sign.mjs linux` | GnuPG with AI_WATCHER_GPG_ID set to a trusted signing key fingerprint. Creates and verifies a detached .deb.asc signature. |
+| `node scripts/sign.mjs development` | Linux, OpenSSL and osslsigncode after building linux, windows and mac. Creates a new dist/development-VERSION directory and refuses to overwrite it. Test signatures are self-signed and have no publisher trust. |
+
+The development bundle includes the test executable, Debian package, Mac ZIP, public key, certificate, checksums and detached signatures. After extraction run `sha256sum -c SHA256SUMS` and, for each file, `openssl dgst -sha256 -verify public.pem -signature FILE.sig FILE`. This verifies consistency only. Do not trust a key solely because it accompanies the artifact.

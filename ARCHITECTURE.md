@@ -1,6 +1,6 @@
 # Architecture and delivery plan
 
-## Implemented through 0.2.0
+## Implemented through 0.3.0
 
 ```text
 Text, Claude or Codex -> policy.mjs -> exact and wildcard sets
@@ -19,11 +19,20 @@ watch.mjs -> child -> 127.0.0.1 proxy -> compare destination -> forward or 403
 
 The event recorder sends sanitized metadata to independent audit and dashboard outputs. Rotation uses exclusive creation, tracks files from this invocation and checks file identity before retention cleanup. TCP events never trigger blocking. The dashboard serves a static page and a bearer-protected JSON endpoint over loopback. History reads the explicitly supplied files once.
 
+The launcher labels recognized executables and optionally resolves a policy path. A separate --detect command snapshots process names. In --manage mode the dashboard can edit a bounded exact-host override map. Each new request checks the current map, while old rows retain the original decision. A hard Codex deny remains authoritative. State stays in memory until explicitly exported. Analytics aggregate the same filtered event set used for pagination.
+
 ## Evidence and release gates
+
+### 0.3.0 validation
+
+* Linux Node 24.22.3 passed 26 tests. Chromium observed HTTP 403, approval, retry with HTTP 200, JSON export, reset and another 403. Codex CLI passed both fixture cases with --auto. Native Dunst and descendant TCP checks passed.
+* All three extracted CLI payloads ran under Linux. The sandbox rejected root ownership during Debian installation. A user-owned repack of the payload passed an isolated dpkg install, smoke check and removal using the existing Node runtime, with package dependency checking for nodejs skipped.
+* The development Windows executable passed Authenticode verification using its explicit test certificate. Detached SHA-256 signatures verified on all three artifacts. Native publisher verification remains outstanding. See [security review](SECURITY.md).
+
 
 | Environment | Result |
 | --- | --- |
-| Linux, Node 24 | Twenty-one automated tests passed, including mocked desktop helpers for all three OS targets. Headless fallback and native Dunst delivery verified on Linux. A live descendant socket was detected once across repeated samples. Separate curl smoke test through CONNECT to a local HTTPS server with a test CA certificate returned TLS OK and an alert. |
+| Linux, Node 24 | Twenty-six automated tests passed, including mocked desktop helpers for all three OS targets. Headless fallback and native Dunst delivery verified on Linux. A live descendant socket was detected once across repeated samples. Separate curl smoke test through CONNECT to a local HTTPS server with a test CA certificate returned TLS OK and an alert. |
 | Managed outbound network | HTTPS via the environment HTTP parent returned 200 from example.org. A local parent fixture verified HTTP forwarding, Basic auth, CONNECT tunneling and no direct retry on 407. A local TLS parent relayed CONNECT echo bytes with a trusted IP certificate and returned 502 through the watcher when untrusted. |
 | macOS and Windows | Portable Node APIs used. Native runs pending. |
 | Live agent sessions | Linux Codex CLI 0.172.0-alpha.2 completed two turns with a local Responses fixture. One request each, warning only for the denied fixture. Background CONNECT attempts observed for github.com and ab.chatgpt.com during initial validation. Hosted inference, agent tools and Claude remain unverified. |

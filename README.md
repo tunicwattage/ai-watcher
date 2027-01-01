@@ -4,6 +4,25 @@ Get a terminal warning when a command requests a destination outside your approv
 
 **Early MVP.** Proxy monitoring is on by default. Add --tcp for sampled IP visibility. Silence cannot establish that an agent stayed in scope. A warning records an attempt, even if DNS, TLS or the connection fails.
 
+## Agent discovery and interactive approvals
+
+Run `node watch.mjs --detect` for a one-time list of recognized running process names and PIDs. The watcher never attaches to existing sessions. It labels launched Codex, Claude Code, Gemini CLI, Aider, OpenCode, Copilot and Cursor Agent commands automatically. Interpreters and renamed executables can be missed. Labels are hints. No prompt text is used.
+
+```sh
+node watch.mjs --manage --block --allow example.txt -- codex
+node watch.mjs --manage --block --auto -- claude
+node watch.mjs --dashboard --rules ai-watcher-rules.json --allow example.txt -- codex
+```
+
+Use a policy you trust. The sample only approves example.com, so a real agent will likely need additional approvals.
+
+* **Approve or restrict** an exact hostname in the activity table. Confirm the change and retry the blocked action. Existing tunnels remain open. All ports for that hostname are affected. Restriction produces a warning unless --block is enabled.
+* **Manage session rules** lets you enter lowercase ASCII hosts (use punycode for international names), reset an override to the imported policy or export all overrides as JSON. Use --rules with the same base policy next time. The file is a list of changes, not a full policy. Up to 512 exact changes are supported. Explicit Codex deny rules take precedence. Original settings remain untouched.
+* **Automatic policy selection** requires --auto. Claude reads settings.json under CLAUDE_CONFIG_DIR or ~/.claude. Codex reads AI_WATCHER_CODEX_REQUIREMENTS if set, otherwise /etc/codex/requirements.toml on Unix or %ProgramData%\OpenAI\Codex\requirements.toml on Windows. Unsupported tools and missing policies stop startup. Specify a file explicitly for other layouts.
+* **Analytics** show the five busiest destinations, unique host count and HTTP, CONNECT and TCP counts. Search and decision filters update totals and bars together. A CONNECT event represents a tunnel attempt. TCP observations may overlap proxy activity.
+
+See the [security review](SECURITY.md) before enabling management or distributing a build.
+
 ## Live dashboard and audit history
 
 [Installer guide](installers/README.md) · [Validation status](ARCHITECTURE.md)
@@ -14,7 +33,7 @@ After installing dependencies with `npm ci`, run a command from the checkout. Re
 node watch.mjs --dashboard --audit run.jsonl --rotate-mb 10 --keep 5 --allow example.txt -- codex
 ```
 
-Open the private URL printed to stderr on the same machine. The link contains a random read token. Keep it out of shared logs and screenshots. The read-only server binds to 127.0.0.1 and stops with the child. It refreshes every two seconds and retains the most recent 100,000 events in memory. Pause stops automatic refresh while collection continues.
+Open the private URL printed to stderr on the same machine. The link contains a secret that permits changes when --manage is enabled. Keep it out of shared logs and screenshots. The server is read-only unless --manage is selected. It binds to 127.0.0.1 and stops with the child. It refreshes every two seconds and retains the most recent 100,000 events in memory. Pause stops automatic refresh while collection continues.
 
 ![Live dashboard with a blocked test request](docs/dashboard.png)
 
@@ -22,7 +41,7 @@ Open the private URL printed to stderr on the same machine. The link contains a 
 
 **Rotation.** The example starts a new file before exceeding 10 MiB, keeping the newest five segments including the active one. The first file is run.jsonl, followed by run.jsonl.000001.jsonl and so on. The original file may be deleted once the limit is reached. Omit --keep to retain all segments. Existing paths are never overwritten. Use a new path per launch. Retention applies only to files created in that run.
 
-**History.** Supply one or more retained files explicitly. Search by hostname, IP, UTC date, port, PID or filename and filter by decision. Counts reflect matching events. Each page shows up to 50 rows. History accepts up to 100,000 valid records per invocation, reports skipped malformed records and runs until Ctrl+C.
+**History.** Supply one or more retained files explicitly. Search by hostname, IP, UTC date, port, PID or filename and filter by decision. Counts reflect matching events. Each page shows up to 50 rows. History accepts up to 100,000 valid records and 64 MiB of input per invocation, reports skipped malformed records and runs until Ctrl+C.
 
 ```sh
 node watch.mjs --history run.jsonl
@@ -73,7 +92,7 @@ All three flags are optional and precede the policy. Use a fresh audit path each
 
 NO_PROXY supports comma or space separated exact hosts, IPs, host:port, leading dot or star-dot suffixes (including the apex), and a standalone star for all. Exclusions go direct **through the watcher**. CIDRs and suffixes with ports are unsupported. Review your environment before launching. A failed parent never triggers a direct retry.
 
-**Audit files** contain one JSON object per observed request or new sampled TCP peer, including approved destinations. Fields are UTC time, type, host, port, approved, blocked for proxy events and PID for TCP. Request paths, headers, credentials and bodies are excluded. Hostnames and IPs may still be sensitive. The watcher creates a new file with mode 0600 on Unix. Use a private folder with restricted ACLs on Windows. Existing paths fail startup. A write error disables file logging with a warning. Rotation and retention are opt-in. Keep them outside shared checkouts and delete them when no longer needed. Agents running as the same user could modify them.
+**Audit files** contain one JSON object per observed request or new sampled TCP peer, including approved destinations. Fields are UTC time, type, host, port, approved, agent label, blocked for proxy events and PID for TCP. Request paths, headers, credentials and bodies are excluded. Hostnames and IPs may still be sensitive. The watcher creates a new file with mode 0600 on Unix. Use a private folder with restricted ACLs on Windows. Existing paths fail startup. A write error disables file logging with a warning. Rotation and retention are opt-in. Keep them outside shared checkouts and delete them when no longer needed. Agents running as the same user could modify them.
 
 **TCP sampling** uses Linux ps and ss (iproute2), macOS ps and lsof, or Windows PowerShell with Get-CimInstance and Get-NetTCPConnection. Roughly one second after each scan, the watcher samples again. It filters established sockets to the launched PID and currently visible descendants and excludes the watcher listener. A PID, IP and port tuple is reported once until it disappears from a snapshot. An unavailable helper produces a warning and stops sampling.
 

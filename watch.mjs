@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { detectAgent, autoSource } from './agent.mjs'
+import { detectAgent, autoSource, runningAgents } from './agent.mjs'
 import { policy, managedPolicy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
@@ -12,8 +12,14 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard | --manage] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]'
+const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard | --manage] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect'
 async function main(argv) {
+  if (argv[0] === '--detect' && argv.length === 1) {
+    const found = await runningAgents()
+    console.log(JSON.stringify(found,null,2))
+    console.error('[ai-watcher] Name matches only. Launch through the watcher to monitor traffic.')
+    return
+  }
   if (argv[0] === '--history') {
     if (argv.length < 2) throw Error(usage)
     await dashboard(argv.slice(1))

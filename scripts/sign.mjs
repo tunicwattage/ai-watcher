@@ -1,7 +1,7 @@
 // Signing is an explicit local step after packaging. No keys are stored in Git.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, mkdtempSync, rmSync, mkdirSync, cpSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, resolve, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
@@ -49,7 +49,8 @@ if (target === 'windows') {
     run('osslsigncode','verify','-CAfile',cert,'-in',exe)
     const sums = []
     for (const file of [base+'.deb',base+'-mac.zip',exe]) {
-      const name = file.split('/').pop()
+      const name = basename(file)
+      if (file !== exe) cpSync(file,join(dir,name))
       const sig = join(dir,name+'.sig')
       run('openssl','dgst','-sha256','-sign',key,'-out',sig,file)
       run('openssl','dgst','-sha256','-verify',pub,'-signature',sig,file)
