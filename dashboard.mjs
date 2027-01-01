@@ -6,22 +6,22 @@ import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { basename } from 'node:path'
 
-export async function dashboard(files = [], block = false, rules = null, label = '') {
-  if (files.length) rules = null
-  const mode = files.length ? 'History' : block ? 'Blocking' : 'Monitoring'
+export async function dashboard(files = [], block = false, rules = null, label = '', prompts = null) {
+  if (files.length) { rules = null; prompts = null }
+  const mode = files.length ? 'History' : prompts ? 'Ask before forwarding' : block ? 'Blocking' : 'Monitoring'
   const token = randomBytes(24).toString('hex')
   const page = readFileSync(new URL('./dashboard.html', import.meta.url))
   const inline = page.toString().split('<script>')[1].split('</script>')[0].replaceAll('\r\n','\n')
   const scriptHash = createHash('sha256').update(inline).digest('base64')
   const rows = []
   let skipped = 0, total = 0
-  function add({time,type,host,port,pid,approved,blocked,agent},session='Live') {
+  function add({time,type,host,port,pid,approved,blocked,agent,approval},session='Live') {
     if (!['CONNECT','HTTP','TCP'].includes(type) || typeof host !== 'string' ||
         host.length > 253 || typeof time !== 'string' || !Number.isFinite(Date.parse(time)) || Math.abs(Date.parse(time)) > 253402300799999 ||
         !Number.isInteger(port) || typeof approved !== 'boolean') { skipped++; return }
     const decision = type === 'TCP' ? (approved ? 'Listed' : 'Unlisted') :
       blocked === true ? 'Blocked' : approved ? 'Approved' : 'Warning'
-    const row = {time,type,host,port,pid:Number.isInteger(pid) ? pid : '',decision,session,agent:typeof agent === 'string' ? agent.slice(0,48) : label}
+    const row = {time,type,host,port,pid:Number.isInteger(pid) ? pid : '',decision,session,approval:typeof approval==='string'?approval.slice(0,20):'',agent:typeof agent === 'string' ? agent.slice(0,48) : label}
     Object.defineProperty(row,'ms',{value:Date.parse(time)})
     if (files.length && rows.length >= 100000) throw Error('History exceeds 100,000 events. Select fewer segments.')
     rows[total++ % 100000] = row
@@ -50,7 +50,7 @@ export async function dashboard(files = [], block = false, rules = null, label =
     res.setHeader('X-Content-Type-Options','nosniff')
     if (req.headers.host !== origin.slice(7) ||
         (req.headers.origin && req.headers.origin !== origin)) return res.writeHead(403).end()
-    if (req.method === 'POST' && req.url === '/rules' && rules &&
+    if (req.method === 'POST' && ((req.url === '/rules' && rules) || (req.url === '/decision' && prompts)) &&
         req.headers.origin === origin && req.headers.authorization === 'Bearer '+token &&
         req.headers['content-type'] === 'application/json') {
       try {
@@ -60,6 +60,9 @@ export async function dashboard(files = [], block = false, rules = null, label =
           body += chunk
         }
         const change = JSON.parse(body)
+        if (req.url === '/decision') {
+          return res.writeHead(prompts.decide(change.id,change.action) ? 204 : 409).end()
+        }
         rules.update(change)
         console.error('[ai-watcher] Session rule',change.action,change.host)
         return res.writeHead(204).end()
@@ -94,7 +97,7 @@ export async function dashboard(files = [], block = false, rules = null, label =
         items.push(rules ? {...row, current:rules.approved(row.host)} : row)
     }
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
-      agents:[...agents].sort(), ...summarize(selected),
+      pending:prompts?.list(),agents:[...agents].sort(), ...summarize(selected),
       label,profile:rules?.profile,rules:rules?.list(),unique:counts.size,protocols,
       top:[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5),
       mode,total,skipped,items,matches,blocked,warnings,retained:rows.length

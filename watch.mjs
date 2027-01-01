@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { approvals } from './approvals.mjs'
 import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -14,7 +15,7 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--tray] [--notify] [--tcp] [--block] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
+const usage = 'Usage: node watch.mjs [--tray] [--notify] [--tcp] [--block | --ask] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
   if (argv[0] === '--detect' && argv.length === 1) {
     const found = await runningAgents()
@@ -29,7 +30,7 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
@@ -44,7 +45,8 @@ async function main(argv) {
       (flags.has('--rotate-mb') && !flags.has('--audit'))) throw Error(usage)
   const desktop = flags.has('--notify') ? notifier() : null
   const tcp = flags.has('--tcp')
-  let block = flags.has('--block')
+  const ask = flags.has('--ask')
+  let block = ask || flags.has('--block')
   let stop
   const profile = options['--profile']
   const resume = profile && argv[0] === '--'
@@ -71,15 +73,19 @@ async function main(argv) {
     desktop?.(event)
   }
   const manage = flags.has('--manage')
-  const panel = manage || flags.has('--dashboard') || flags.has('--tray') ?
-    await dashboard([], block, manage ? rules : null, agent) : null
+  const prompts = ask ? approvals(rules,event=>{
+    console.error('[ai-watcher] Approval requested in dashboard',event.type,event.host,event.port)
+    desktop?.({...event,pending:true})
+  }) : null
+  const panel = ask || manage || flags.has('--dashboard') || flags.has('--tray') ?
+    await dashboard([], block, manage ? rules : null, agent, prompts) : null
   const closeTray = flags.has('--tray') ? startTray(panel.url,agent,block) : null
   function record(event) {
     event.agent = agent
     audit.write(event)
     panel?.add(event)
   }
-  const server = createWatcher(approved, alert, route, record, block)
+  const server = createWatcher(approved, alert, route, record, block, prompts)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {

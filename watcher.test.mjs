@@ -417,3 +417,50 @@ test('authenticated dashboard edit survives profile reopen and history retains o
   assert.equal(result.items[0].decision,'Blocked')
   assert.equal((await (await fetch(url+'events?agent=Other',{headers})).json()).matches,0)
 })
+
+import { approvals } from './approvals.mjs'
+
+test('one-time dashboard decision gates forwarding and cannot replay',async t=>{
+  let hits=0, signal
+  const notified=new Promise(resolve=>{signal=resolve})
+  const queue=approvals(managedPolicy(()=>false),signal)
+  const panel=await dashboard([],true,null,'Test',queue)
+  t.after(()=>panel.close())
+  const [url,key]=panel.url.split('#')
+  const headers={Authorization:'Bearer '+key,Origin:new URL(url).origin,'Content-Type':'application/json'}
+  const origin=await listen(t,http.createServer((req,res)=>{hits++;req.pipe(res)}))
+  const port=await listen(t,createWatcher(()=>false,()=>{},()=>null,()=>{},true,queue))
+  const req=http.request({host:'127.0.0.1',port,method:'POST',path:'http://127.0.0.1:'+origin+'/private'})
+  const response=once(req,'response')
+  req.end('payload')
+  await notified
+  const data=await (await fetch(url+'events?',{headers})).json()
+  const body=JSON.stringify({id:data.pending[0].id,action:'once'})
+  assert.equal(hits,0)
+  assert.ok(!JSON.stringify(data).includes('private'))
+  const post=(extra={})=>fetch(url+'decision',{method:'POST',headers:{...headers,...extra},body})
+  assert.equal((await post({Authorization:''})).status,403)
+  assert.equal((await post()).status,204)
+  const [res]=await response
+  let text=''
+  for await(const chunk of res) text+=chunk
+  assert.equal(text,'payload')
+  assert.equal(hits,1)
+  assert.equal((await post()).status,409)
+})
+test('CONNECT timeout and explicit denies fail closed before routing',async t=>{
+  const rules=managedPolicy(policy('--codex','[experimental_network.domains]\n"no.example"="deny"'))
+  let prompts=0,routed=0
+  const queue=approvals(rules,()=>prompts++,30)
+  const port=await listen(t,createWatcher(()=>false,()=>{},()=>{routed++},()=>{},true,queue))
+  for (const path of ['unknown.example:443','no.example:443']) {
+    const req=http.request({host:'127.0.0.1',port,method:'CONNECT',path})
+    req.end()
+    const [reply,s]=await once(req,'connect')
+    assert.equal(reply.statusCode,403)
+    s.destroy()
+  }
+  assert.equal(routed,0)
+  assert.equal(prompts,1)
+  assert.deepEqual(queue.list(),[])
+})

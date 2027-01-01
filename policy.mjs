@@ -92,6 +92,7 @@ export function managedPolicy(base, saved = []) {
   for (const rule of saved) update(rule)
   return {
     update,
+    denied:host=>Boolean(base.denied?.(host) || edits.get(host) === 'restrict'),
     list:()=>Array.from(edits,([host,action])=>({host,action})),
     approved(value) {
       const name = normalize(value)

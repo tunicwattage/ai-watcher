@@ -11,8 +11,9 @@ function headers(input) {
   return result
 }
 
-export function createWatcher(approved, alert, route = () => null, audit = () => {}, block = false) {
-  function destination(target, tunnel) {
+export function createWatcher(approved, alert, route = () => null, audit = () => {}, block = false, prompts = null) {
+  let stopping = false
+  async function destination(target, tunnel, client) {
     if (tunnel && !/^(?:\[[\da-f:.]+\]|[^:/@?#\\\s]+):\d+$/i.test(target))
       throw Error('Invalid authority')
     const url = new URL(tunnel ? 'http://' + target : target)
@@ -23,16 +24,22 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
     if (!port) throw Error('Invalid port')
     const event = { time: new Date().toISOString(), host, port,
       type: tunnel ? 'CONNECT' : 'HTTP', approved: approved(host) }
-    event.blocked = block && !event.approved
+    if (prompts && !event.approved) {
+      event.approval = await prompts.request(event,client)
+      event.approved = event.approval === 'once'
+    }
+    if (stopping) return null
+    event.blocked = Boolean(block || prompts) && !event.approved
     audit(event)
     if (!event.approved) alert(event)
     return {host, port, url, blocked:event.blocked}
   }
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     let dest
-    try { dest = destination(req.url, false) }
+    try { dest = await destination(req.url, false, res) }
     catch { res.writeHead(400).end(); return }
+    if (!dest || res.destroyed) return
     if (dest.blocked) {
       req.resume()
       res.writeHead(403, {connection:'close'}).end('Blocked by AI Watcher')
@@ -58,11 +65,12 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
     req.on('error', () => upstream.destroy())
     req.pipe(upstream)
   })
-  server.on('connect', (req, client, head) => {
+  server.on('connect', async (req, client, head) => {
     let dest
     client.on('error', () => client.destroy())
-    try { dest = destination(req.url, true) }
+    try { dest = await destination(req.url, true, client) }
     catch { client.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return }
+    if (!dest || client.destroyed) return
     if (dest.blocked) {
       client.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
       return
@@ -98,6 +106,7 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
     socket.on('close', () => sockets.delete(socket))
   })
   server.stop = () => {
+    stopping = true
     server.close()
     for (const socket of sockets) socket.destroy()
   }

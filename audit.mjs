@@ -23,10 +23,10 @@ export function auditFile(path, limit = 0, keep = 0) {
   }
   next()
   return {
-    write({time,type,host,port,approved,pid,blocked,agent}) {
+    write({time,type,host,port,approved,pid,blocked,agent,approval}) {
       if (failed) return
       try {
-        const line = JSON.stringify({time,type,host,port,approved,pid,blocked,agent}) + '\n'
+        const line = JSON.stringify({time,type,host,port,approved,pid,blocked,agent,approval}) + '\n'
         const bytes = Buffer.byteLength(line)
         if (limit && size && size + bytes > limit) next()
         writeFileSync(fd, line)

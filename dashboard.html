@@ -30,6 +30,7 @@ td button,#edits button{font-size:13px;padding:5px 9px}#edits div{display:flex;a
 </style>
 <header><nav><div><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#8eead3" stroke-width="2.4"><circle cx="17" cy="17" r="15"/><path d="M3 17h8l3-7 6 14 3-7h8"/></svg>AI Watcher</div><div id="state" role="status">Connecting…</div></nav></header>
 <main><h1>Network activity</h1><p id="note">Local session</p>
+<article id="pending" hidden aria-live="polite" style="margin-bottom:14px;border-color:#b96d17"></article>
 <section><article>Events<b id="matches">–</b></article><article>Warnings + unlisted TCP<b id="warnings">–</b></article><article>Blocked<b id="blocked">–</b></article></section>
 <div class="insights"><article><h2 id="period">Traffic over time</h2>
 <div id="timeline" aria-label="Event counts by interval"></div><div id="axis"></div>
@@ -133,6 +134,29 @@ function trends({bins,step,risk}){
     risk.top?'Most warnings: '+risk.top[0]+' ('+risk.top[1]+')':''
   ]) if(text){const line=document.createElement('p');line.textContent=text;box.append(line)}
 }
+function requests(pending){
+  const box=el('pending')
+  box.hidden=!pending?.length
+  if(!pending?.length)return
+  const ids=pending.map(p=>p.id).join()
+  if(ids===box.dataset.ids && box.childElementCount>1)return
+  box.dataset.ids=ids
+  const title=document.createElement('h2')
+  title.textContent='Waiting for approval · one request or tunnel per decision'
+  box.replaceChildren(title)
+  for(const item of pending){
+    const row=document.createElement('div')
+    row.className='bar'
+    async function respond(action){
+      const response=await fetch('/decision',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({id:item.id,action})})
+      el('feedback').textContent=response.ok?'Decision submitted for '+item.host:'Request expired or already resolved.'
+      load()
+    }
+    row.append(item.type+' · '+item.host+' · port '+item.port+' · expires '+new Date(item.expires).toLocaleTimeString(),
+      button('Allow once',()=>respond('once')),button('Deny',()=>respond('deny')))
+    box.append(row)
+  }
+}
 async function load(){
   clearTimeout(timer)
   const current=++version
@@ -153,7 +177,8 @@ async function load(){
     const history=data.mode==='History'
     el('state').textContent=paused?'Paused':history?'Saved history':'● Live · '+data.mode
     if(data.label)el('state').textContent+=' · '+data.label
-    el('pause').hidden=history
+    requests(data.pending)
+    el('pause').hidden=history || !!data.pending
     el('unique').textContent='Top destinations · '+data.unique+' unique'
     bars('hosts',data.top,data.matches)
     bars('types',Object.entries(data.protocols),data.matches)
@@ -175,7 +200,7 @@ async function load(){
     for(const row of data.items){
       const tr=el('rows').insertRow()
       const host=row.host.includes(':')?'['+row.host+']':row.host
-      for(const text of [new Date(row.time).toISOString().slice(0,19).replace('T',' '),host+':'+row.port,row.type,row.decision,row.pid||'—',row.agent||'—',row.session]){
+      for(const text of [new Date(row.time).toISOString().slice(0,19).replace('T',' '),host+':'+row.port,row.type,row.approval==='once'?'Once':row.decision,row.pid||'—',row.agent||'—',row.session]){
         const span=document.createElement('span')
         span.textContent=text
         if(text===row.decision)span.className='tag '+text

@@ -26,6 +26,7 @@ export function openProfile(path, agent, initial) {
   }
   return {
     profile:basename(path), block:config.block,
+    denied:host=>active.denied(host),
     list:()=>active.list(), approved:host=>active.approved(host),
     update(change) {
       const next = managedPolicy(base,active.list())
