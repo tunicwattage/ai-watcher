@@ -464,3 +464,10 @@ test('CONNECT timeout and explicit denies fail closed before routing',async t=>{
   assert.equal(prompts,1)
   assert.deepEqual(queue.list(),[])
 })
+
+import { deviceOwners } from './monitor.mjs'
+test('device monitoring follows named agent trees and includes unrelated PIDs only on explicit request',()=>{
+  const tree='41 1 /bin/codex\n42 41 worker\n43 42 claude.exe\n44 1 editor\n45 46 app\n46 45 app'
+  assert.deepEqual([...deviceOwners(tree)],[[41,'Codex'],[42,'Codex'],[43,'Claude Code']])
+  assert.equal(deviceOwners(tree,true).get(44),'Other process')
+})

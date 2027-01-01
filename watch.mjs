@@ -15,7 +15,7 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--tray] [--notify] [--tcp] [--block | --ask] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
+const usage = 'Usage: node watch.mjs [--tray] [--notify] [--tcp] [--block | --ask] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
   if (argv[0] === '--detect' && argv.length === 1) {
     const found = await runningAgents()
@@ -30,7 +30,7 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--device','--device-all','--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
@@ -48,6 +48,11 @@ async function main(argv) {
   const ask = flags.has('--ask')
   let block = ask || flags.has('--block')
   let stop
+  const device = flags.has('--device') || flags.has('--device-all')
+  if (device && (block || flags.has('--manage') || flags.has('--profile') ||
+      (flags.has('--device') && flags.has('--device-all')) || argv.length !== 2 ||
+      !['--allow','--codex','--claude'].includes(argv[0]))) throw Error('Device monitoring takes one explicit policy and is observation-only')
+  if (device) argv.push('--','device')
   const profile = options['--profile']
   const resume = profile && argv[0] === '--'
   if (resume && options['--rules']) throw Error('Use --rules only when creating a profile')
@@ -58,7 +63,7 @@ async function main(argv) {
   if (source === '--help') return console.log(usage)
   if (!command || separator !== '--' || !['--auto','--allow','--claude','--codex'].includes(source))
     throw Error(usage)
-  const agent = detectAgent(command,args)
+  const agent = device ? (flags.has('--device-all') ? 'Visible TCP processes' : 'Detected agents') : detectAgent(command,args)
   if (automatic) [source,file] = autoSource(agent)
   console.error('[ai-watcher] Command label:',agent)
   const edits = options['--rules'] ? JSON.parse(readFileSync(options['--rules'],'utf8')) : []
@@ -66,7 +71,7 @@ async function main(argv) {
     managedPolicy(policy(source,readFileSync(file,'utf8')),edits)
   if (rules.block) block = true
   const approved = rules.approved
-  const route = routes(process.env)
+  const route = device ? null : routes(process.env)
   const audit = auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))
   const alert = event => {
     console.error(event.type === 'TCP' ? '[ai-watcher] UNLISTED TCP PEER' : '[ai-watcher] UNAPPROVED', JSON.stringify(event))
@@ -81,9 +86,31 @@ async function main(argv) {
     await dashboard([], block, manage ? rules : null, agent, prompts) : null
   const closeTray = flags.has('--tray') ? startTray(panel.url,agent,block) : null
   function record(event) {
-    event.agent = agent
+    event.agent ??= agent
     audit.write(event)
     panel?.add(event)
+  }
+  function observe(event) {
+    event.approved = approved(event.host)
+    record(event)
+    if (!event.approved) alert(event)
+  }
+  if (device) {
+    console.error('[ai-watcher] Sampling visible established TCP peers. No blocking. Ctrl+C to exit.')
+    try {
+      await new Promise((resolve,reject)=>{
+        stop = monitor(flags.has('--device-all') ? 'all' : 'agents',0,observe,
+          ()=>reject(Error('Device sampling failed. Check platform tools and process permissions.')))
+        process.once('SIGINT',resolve)
+        process.once('SIGTERM',resolve)
+      })
+    } finally {
+      stop?.()
+      closeTray?.()
+      panel?.close()
+      audit.close()
+    }
+    return
   }
   const server = createWatcher(approved, alert, route, record, block, prompts)
   server.listen(0, '127.0.0.1')
@@ -98,11 +125,7 @@ async function main(argv) {
     if (block) console.error('[ai-watcher] Blocking unapproved proxy requests. Direct traffic remains outside enforcement.')
     console.error(tcp ? '[ai-watcher] Sampling established TCP peers by IP alongside proxy traffic.' : '[ai-watcher] Watching proxy traffic only. Direct connections are invisible.')
     const child = spawn(command, args, {env, stdio: 'inherit'})
-    if (tcp && child.pid) stop = monitor(child.pid,server.address().port,event => {
-      event.approved = approved(event.host)
-      record(event)
-      if (!event.approved) alert(event)
-    })
+    if (tcp && child.pid) stop = monitor(child.pid,server.address().port,observe)
     const forward = signal => child.kill(signal)
     process.on('SIGINT', forward)
     process.on('SIGTERM', forward)

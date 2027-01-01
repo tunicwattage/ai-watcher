@@ -1,3 +1,4 @@
+import { detectAgent } from './agent.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { isIP } from 'node:net'
@@ -46,41 +47,75 @@ export function peers(platform, output, owners, proxyPort) {
   return result
 }
 
+export function deviceOwners(tree, all = false) {
+  const parents = new Map(), labels = new Map()
+  for (const line of tree.split(/\r?\n/)) {
+    const match = line.match(/^\s*(\d+)\s+(\d+)\s+(.+)$/)
+    if (!match) continue
+    const pid = Number(match[1])
+    parents.set(pid,Number(match[2]))
+    const label = detectAgent(match[3])
+    if (label !== 'Other command') labels.set(pid,label)
+  }
+  const owners = new Map()
+  for (const pid of parents.keys()) {
+    if (pid === process.pid) continue
+    let ancestor = pid
+    const seen = new Set()
+    while (ancestor && !labels.has(ancestor) && !seen.has(ancestor)) {
+      seen.add(ancestor)
+      ancestor = parents.get(ancestor)
+    }
+    if (labels.has(ancestor)) owners.set(pid,labels.get(ancestor))
+    else if (all) owners.set(pid,'Other process')
+  }
+  return owners
+}
+
 async function snapshot(root, port) {
+  const device = typeof root === 'string'
+  const select = tree => device ? deviceOwners(tree,root === 'all') : family(root,tree)
+  function extract(data, owners) {
+    const result = peers(platform,data,owners,port)
+    if (device) for (const peer of result.values()) peer.agent = owners.get(peer.pid)
+    return result
+  }
   const platform = process.platform
   if (platform === 'win32') {
     const script = `
       $ErrorActionPreference = 'Stop'
-      Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }
+      Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name)" }
       '---'
       Get-NetTCPConnection | Where-Object State -eq Established | ForEach-Object { "$($_.OwningProcess) $($_.RemoteAddress):$($_.RemotePort)" }
     `
     const {stdout} = await run(process.env.SystemRoot+'\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
       ['-NoProfile','-NonInteractive','-Command',script], options)
     const [tree,data] = stdout.split('---')
-    return peers(platform,data,family(root,tree),port)
+    return extract(data,select(tree))
   }
-  const tree = await run('ps',['-A','-o','pid=,ppid='],options)
-  const owners = family(root,tree.stdout)
+  const tree = await run('ps',['-A','-o',device ? 'pid=,ppid=,comm=' : 'pid=,ppid='],options)
+  const owners = select(tree.stdout)
+  if (!owners.size) return new Map()
   const mac = platform === 'darwin'
-  const args = mac ? ['-nP','-a','-p',[...owners].join(','),'-iTCP','-sTCP:ESTABLISHED','-Fpn']
+  const args = mac ? ['-nP',...(device ? [] : ['-a','-p',[...owners].join(',')]),'-iTCP','-sTCP:ESTABLISHED','-Fpn']
     : ['-Hntp','state','established']
   try {
     const {stdout} = await run(mac ? '/usr/sbin/lsof' : 'ss',args,options)
-    return peers(platform,stdout,owners,port)
+    return extract(stdout,owners)
   } catch (err) {
     if (mac && err.code === 1 && !err.stderr && !err.stdout) return new Map()
     throw err
   }
 }
 
-export function monitor(pid, port, emit) {
+export function monitor(pid, port, emit, failed) {
   let stopped = false, timer, prior = new Map()
   async function poll() {
     let current
     try { current = await snapshot(pid,port) }
     catch {
-      if (!stopped) console.error('[ai-watcher] TCP sampling unavailable. Check OS tools and permissions. Proxy monitoring continues.')
+      if (!stopped && failed) failed()
+      else if (!stopped) console.error('[ai-watcher] TCP sampling unavailable. Check OS tools and permissions. Proxy monitoring continues.')
       return
     }
     if (stopped) return
