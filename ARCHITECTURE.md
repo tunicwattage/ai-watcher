@@ -21,16 +21,24 @@ watch.mjs -> child -> 127.0.0.1 proxy -> compare destination -> forward
 
 | Environment | Result |
 | --- | --- |
-| Linux, Node 24 | Twelve automated tests passed, including mocked desktop helpers for all three OS targets. Headless Linux fallback verified. Separate curl smoke test through CONNECT to a local HTTPS server with a test CA certificate returned TLS OK and an alert. |
-| Managed outbound network | External HTTPS attempt returned 502 when direct egress was tried. Startup now refuses existing upstream proxy settings. External forwarding remains unverified. |
+| Linux, Node 24 | Seventeen automated tests passed, including mocked desktop helpers for all three OS targets. Headless fallback and native Dunst delivery verified on Linux. A live descendant socket was detected once across repeated samples. Separate curl smoke test through CONNECT to a local HTTPS server with a test CA certificate returned TLS OK and an alert. |
+| Managed outbound network | HTTPS via the environment HTTP parent returned 200 from example.org. A local parent fixture verified HTTP forwarding, Basic auth, CONNECT tunneling and no direct retry on 407. A local TLS parent relayed CONNECT echo bytes with a trusted IP certificate and returned 502 through the watcher when untrusted. |
 | macOS and Windows | Portable Node APIs used. Native runs pending. |
 | Live agent sessions | Linux Codex CLI 0.172.0-alpha.2 completed two turns with a local Responses fixture. One request each, warning only for the denied fixture. Background CONNECT attempts observed for github.com and ab.chatgpt.com during initial validation. Hosted inference, agent tools and Claude remain unverified. |
+
+## Additional observation paths
+
+Proxy requests pass through the policy and optional audit writer before routing. The upstream selector uses the original environment and never copies the parent Authorization header from the child. TCP snapshots run separately, filter by process tree and feed IP decisions through the same audit and alert outputs. The two sources are independent.
+
+Native Linux smoke test used Debian 13, an isolated Xvfb display, a session D-Bus, notify-send and Dunst 1.12.2. Two identical events produced one displayed banner. macOS and Windows have fixture coverage only.
+
+![Linux notification captured on the virtual display](docs/linux-notification.png)
 
 ## Next steps in order
 
 1. **Qualify platforms and clients.** Run node --test on macOS arm64, Windows x64 and Linux. On each, exercise curl and a real agent against controlled approved and unapproved origins. Include redirects, streaming responses, child tools, Ctrl+C, closed ports and invalid configuration. Record OS and client versions, observed attempts and missed traffic here. Confirm no listener survives exit. Use local tests and Git commits only.
-2. **Support upstream proxies.** Route HTTP and CONNECT through a configured parent, honor required exclusions explicitly, isolate credentials and test authenticated and failed connections. Verify there is no direct fallback when a parent fails.
+2. **Expand upstream coverage.** Exercise large streaming transfers and corporate exclusion lists.
 3. **Extend policy imports.** Collect versioned fixtures for additional agents, including multi-source Codex profiles. Model precedence, exclusions and wildcard semantics per tool. Reject unsupported combinations with a specific diagnostic. Compare decisions against each tool before claiming parity.
-4. **Improve notifications.** Run scripts/check-notification.mjs on macOS, Windows and graphical Linux. Verify actual banner delivery, denied permissions and Focus mode. Keep persistent logs opt-in.
-5. **Measure blind spots.** Compare proxy events against controlled origin logs. If direct traffic coverage is required, evaluate OS-specific process and connection telemetry (Linux eBPF, Windows WFP, macOS Network Extension). Budget for privileges, signing, entitlements and PID reuse. Shared IPs and encrypted DNS can make hostname attribution impossible. Report unknown destinations separately.
+4. **Native validation.** Run node scripts/check-notification.mjs and node scripts/check-tcp.mjs on Windows and macOS. Verify a single visible banner and one descendant record. Check denied permissions and Focus mode.
+5. **Measure blind spots.** Compare proxy events against controlled origin logs. For connections shorter than the sampling interval, evaluate OS-specific process and connection telemetry (Linux eBPF, Windows WFP, macOS Network Extension). Budget for privileges, signing, entitlements and PID reuse. Shared IPs and encrypted DNS can make hostname attribution impossible. Report unknown destinations separately.
 6. **Prepare public release.** Review privacy defaults, proxy resource limits, malformed traffic, license notices and repository history. Publish a compatibility matrix with reproducible checks before tagging a release. Repository visibility is an owner decision.

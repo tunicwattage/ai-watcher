@@ -208,3 +208,10 @@ test('OS samples scope to descendants, ignore watcher and deduplicate peers', ()
     ['win32','16 127.0.0.1:88\r\n17 ::1:443\r\n21 127.0.0.1:99']
   ]) assert.deepEqual([...peers(platform,data+'\n'+data,tree,88).values()],[{pid:17,host:'::1',port:443}])
 })
+
+test('TLS server name identifies the parent independently of the origin Host header', () => {
+  for (const [host,name] of [['proxy.example','proxy.example'],['127.0.0.1',''],['[::1]','']]) {
+    const route = routes({ALL_PROXY:'https://'+host})
+    assert.equal(route('origin.example',443,true).servername,name)
+  }
+})

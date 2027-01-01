@@ -2,11 +2,11 @@
 
 Get a terminal warning when a command requests a destination outside your approved domains. AI Watcher runs a temporary local HTTP proxy and launches the agent with proxy settings. Traffic continues after a warning.
 
-**Early MVP.** Only clients that use the proxy are visible. Silence cannot establish that an agent stayed in scope. A warning records an attempt, even if DNS, TLS or the connection fails.
+**Early MVP.** Proxy monitoring is on by default. Add --tcp for sampled IP visibility. Silence cannot establish that an agent stayed in scope. A warning records an attempt, even if DNS, TLS or the connection fails.
 
 ## Try it
 
-Use Node.js 22 or newer (24.5+ recommended for Node clients with environment proxy support). Run npm ci once to install the TOML parser. Run from the checkout on a machine without an existing upstream proxy.
+Use Node.js 22 or newer (24.5+ recommended for Node clients with environment proxy support). Run npm ci once to install the TOML parser. Run from the checkout.
 
 ```sh
 npm ci
@@ -36,13 +36,31 @@ Pick one policy per run. Restart after edits.
 
 Exact names cover only that host. A leading `*.` covers one or more subdomain labels and excludes the apex. Matching ignores case and a trailing dot, normalizes international names and applies across ports. URLs, paths, CIDRs and port rules are unsupported. Missing or malformed policy input stops startup.
 
+## Proxy routing, audit files and direct TCP
+
+```sh
+node watch.mjs --notify --tcp --audit session-01.jsonl --allow example.txt -- codex
+```
+
+All three flags are optional and precede the policy. Use a fresh audit path each time.
+
+**Upstream routing** reads HTTP_PROXY for plain requests and HTTPS_PROXY for CONNECT. ALL_PROXY supplies missing values. A single configured parent covers both protocols. Lowercase names work. Conflicting values and unsupported proxy schemes stop startup. HTTP and HTTPS parents may include URL-encoded Basic credentials. Prefer TLS to protect credentials on the wire. Treat all local users as trusted since they can use the same listener and upstream identity. Keep secrets out of command lines and Git.
+
+NO_PROXY supports comma or space separated exact hosts, IPs, host:port, leading dot or star-dot suffixes (including the apex), and a standalone star for all. Exclusions go direct **through the watcher**. CIDRs and suffixes with ports are unsupported. Review your environment before launching. A failed parent never triggers a direct retry.
+
+**Audit files** contain one JSON object per observed request or new sampled TCP peer, including approved destinations. Fields are UTC time, type, host, port, approved and, for TCP, PID. Request paths, headers, credentials and bodies are excluded. Hostnames and IPs may still be sensitive. The watcher creates a new file with mode 0600 on Unix. Use a private folder with restricted ACLs on Windows. Existing paths fail startup. A write error disables file logging with a warning. Files have no automatic rotation or deletion. Keep them outside shared checkouts and delete them when no longer needed. Agents running as the same user could modify them.
+
+**TCP sampling** uses Linux ps and ss (iproute2), macOS ps and lsof, or Windows PowerShell with Get-CimInstance and Get-NetTCPConnection. Roughly one second after each scan, the watcher samples again. It filters established sockets to the launched PID and currently visible descendants and excludes the watcher listener. A PID, IP and port tuple is reported once until it disappears from a snapshot. An unavailable helper produces a warning and stops sampling.
+
+An unlisted TCP peer means its literal IP was absent from the policy. A hostname rule cannot approve a sampled IP. Samples can include inbound connections, miss short sessions, and misattribute reused PIDs. Unprivileged access may hide ownership. UDP, DNS attribution and packet inspection are outside this feature. Run `node scripts/check-tcp.mjs` for a six-second loopback descendant check.
+
 ## Privacy and operating limits
 
-* Warnings go to stderr with UTC time, host, port and HTTP or CONNECT. No telemetry or file logging. Redirected stderr also contains the agent's own output. Protect it accordingly.
+* Warnings go to stderr with UTC time, host, port and HTTP or CONNECT. No telemetry. File logging is opt-in. Redirected stderr also contains the agent's own output. Protect it accordingly.
 * HTTPS passes through as an opaque tunnel. Plain HTTP passes through in cleartext. The watcher does not install a CA. A tunnel can carry other traffic, and remote browsing services can fetch sites the local machine never contacts.
-* The child gets fresh HTTP and HTTPS proxy variables, NODE_USE_ENV_PROXY=1 and no NO_PROXY exemptions. Existing HTTP_PROXY, HTTPS_PROXY or ALL_PROXY settings stop startup. Keep required network controls in place.
+* The child gets fresh HTTP and HTTPS proxy variables, NODE_USE_ENV_PROXY=1 and no NO_PROXY exemptions. The watcher applies upstream routing itself. Keep required network controls in place.
 * Use on a trusted single-user machine. Other local clients can connect to the temporary unauthenticated listener. Alerts cannot prove which process sent a request. The watcher can reach local services. It provides no sandbox or enforcement.
-* Direct sockets, DNS, QUIC, proxy-ignoring SDKs and detached agents can escape observation. HTTP upgrades and proxy chaining are unsupported.
+* Direct sockets, DNS, QUIC, proxy-ignoring SDKs and detached agents can escape observation. HTTP upgrades are unsupported.
 
 See [architecture, validation and roadmap](ARCHITECTURE.md). Licensed under [Apache 2.0](LICENSE) for permissive reuse with an explicit patent grant.
 

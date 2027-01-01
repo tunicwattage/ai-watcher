@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import http from 'node:http'
 import https from 'node:https'
 
@@ -22,8 +23,9 @@ export function routes(env) {
         const auth = decodeURIComponent(url.username) + ':' + decodeURIComponent(url.password)
         headers['proxy-authorization'] = 'Basic ' + Buffer.from(auth).toString('base64')
       }
-      return {transport:url.protocol === 'https:' ? https : http, headers,
-        hostname:url.hostname.replace(/^\[|\]$/g,''), port:url.port || (url.protocol === 'https:' ? 443 : 80)}
+      const hostname = url.hostname.replace(/^\[|\]$/g,'')
+      return {servername:isIP(hostname) ? '' : hostname, transport:url.protocol === 'https:' ? https : http, headers,
+        hostname, port:url.port || (url.protocol === 'https:' ? 443 : 80)}
     } catch { throw Error('Invalid upstream proxy. Expected an HTTP or HTTPS origin.') }
   }
   const parents = [parse(plain || secure), parse(secure || plain)]
@@ -41,7 +43,7 @@ export function routes(env) {
 
 export function connectParent(parent, authority, client, ready, fail) {
   const request = parent.transport.request({
-    hostname:parent.hostname, port:parent.port, agent:false, method:'CONNECT',
+    hostname:parent.hostname, servername:parent.servername, port:parent.port, agent:false, method:'CONNECT',
     path:authority, headers:{...parent.headers, host:authority}
   })
   const timer = setTimeout(() => request.destroy(Error('Timeout')),30000)

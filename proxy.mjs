@@ -35,7 +35,7 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
     const {host, port, url} = dest
     const parent = route(host, port, false)
     const upstream = (parent?.transport ?? http).request({
-      hostname: parent?.hostname ?? host, port: parent?.port ?? port,
+      servername: parent?.servername, hostname: parent?.hostname ?? host, port: parent?.port ?? port,
       method: req.method, path: parent ? url.href : url.pathname + url.search,
       headers: {...headers(req.headers), ...parent?.headers, host: url.host}, agent: false
     }, reply => {
