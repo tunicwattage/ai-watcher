@@ -16,7 +16,7 @@ try {
   mkdirSync('dist',{recursive:true})
   mkdirSync(payload)
   for (const name of ['audit.mjs','dashboard.html','dashboard.mjs','monitor.mjs','notify.mjs',
-    'tray.mjs','tray/windows.ps1','tray/mac.js','tray/linux.py','approvals.mjs','analytics.mjs','agent.mjs','profile.mjs','policy.mjs','proxy.mjs','upstream.mjs','watch.mjs','LICENSE','SECURITY.md','README.md','example.txt',
+    'tray.mjs','tray/windows.ps1','tray/mac.js','tray/linux.py','risk.mjs','approvals.mjs','analytics.mjs','agent.mjs','profile.mjs','policy.mjs','proxy.mjs','upstream.mjs','watch.mjs','LICENSE','SECURITY.md','README.md','example.txt',
     'ARCHITECTURE.md','CONTRIBUTING.md','RELEASE.md','CHANGELOG.md','THIRD_PARTY_NOTICES.md','installers/README.md','docs/dashboard.png','docs/history.png','docs/linux-notification.png','package.json','node_modules/smol-toml']) cpSync(name,join(payload,name),{recursive:true})
   chmodSync(join(payload,'watch.mjs'),0o755)
   run(process.execPath,['payload/watch.mjs','--help'])

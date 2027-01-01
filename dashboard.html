@@ -35,7 +35,8 @@ td button,#edits button{font-size:13px;padding:5px 9px}#edits div{display:flex;a
 <div class="insights"><article><h2 id="period">Traffic over time</h2>
 <div id="timeline" aria-label="Event counts by interval"></div><div id="axis"></div>
 <div class="key"><span><i class="listed"></i>Approved / listed</span><span><i class="warnings"></i>Warning</span><span><i class="blocked"></i>Blocked</span><span><i class="peers"></i>Unlisted TCP</span></div>
-<p id="bucketNote"></p></article><article><h2>Risk summary</h2><div id="risk"></div></article></div>
+<p id="bucketNote"></p></article><article><h2>Risk summary</h2><div id="score"></div><div id="risk"></div></article></div>
+<details class="panel" id="signals"><summary id="anomalyTitle">Anomalies</summary><p id="points"></p><div id="anomalies"></div></details>
 <div class="insights"><article><h2 id="unique">Top destinations</h2><div id="hosts"></div></article><article><h2>Traffic by type</h2><div id="types"></div></article></div>
 <details class="panel" id="manage" hidden><summary id="summary">Session rules</summary>
 <p>Changes cover all ports for one exact host. Retry blocked requests after approval. Reset restores the imported policy.</p>
@@ -167,6 +168,16 @@ async function load(){
     const data=await res.json()
     if(current!==version)return
     trends(data)
+    const {score,points,count,latest}=data.assessment
+    el('score').textContent=data.matches?'Review priority · '+score+' / 100':''
+    el('anomalyTitle').textContent='Anomalies ('+count+') · Score breakdown'
+    el('points').textContent='Warnings +'+points.warnings+' · Unlisted peers +'+points.peers+' · Blocked +'+points.blocked+' · Anomalies +'+points.anomalies+' · Capped at 100. This score is not a probability.'
+    el('anomalies').replaceChildren()
+    for(const item of latest){
+      const line=document.createElement('p')
+      line.textContent=new Date(item.start).toISOString().slice(0,16).replace('T',' ')+' UTC · '+item.agent+' · '+item.reason
+      el('anomalies').append(line)
+    }
     const agent=el('agent')
     if(JSON.stringify(data.agents)!==agent.dataset.options){
       const currentAgent=agent.value

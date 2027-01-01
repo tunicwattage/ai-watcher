@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { riskSettings } from './risk.mjs'
 import { approvals } from './approvals.mjs'
 import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -15,8 +16,14 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--tray] [--notify] [--tcp] [--block | --ask] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
+const usage = 'Usage: node watch.mjs [--risk settings.json] [--tray] [--notify] [--tcp] [--block | --ask] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
+  let risk
+  if (argv[0] === '--risk') {
+    argv.shift()
+    if (!argv[0]) throw Error(usage)
+    risk = riskSettings(JSON.parse(readFileSync(argv.shift(),'utf8')))
+  }
   if (argv[0] === '--detect' && argv.length === 1) {
     const found = await runningAgents()
     console.log(JSON.stringify(found,null,2))
@@ -25,7 +32,7 @@ async function main(argv) {
   }
   if (argv[0] === '--history') {
     if (argv.length < 2) throw Error(usage)
-    await dashboard(argv.slice(1))
+    await dashboard(argv.slice(1),false,null,'',null,risk)
     return
   }
   const flags = new Set()
@@ -83,7 +90,7 @@ async function main(argv) {
     desktop?.({...event,pending:true})
   }) : null
   const panel = ask || manage || flags.has('--dashboard') || flags.has('--tray') ?
-    await dashboard([], block, manage ? rules : null, agent, prompts) : null
+    await dashboard([], block, manage ? rules : null, agent, prompts, risk) : null
   const closeTray = flags.has('--tray') ? startTray(panel.url,agent,block) : null
   function record(event) {
     event.agent ??= agent

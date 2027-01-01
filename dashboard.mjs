@@ -1,3 +1,4 @@
+import { assess } from './risk.mjs'
 import { summarize } from './analytics.mjs'
 import http from 'node:http'
 import { once } from 'node:events'
@@ -6,7 +7,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { basename } from 'node:path'
 
-export async function dashboard(files = [], block = false, rules = null, label = '', prompts = null) {
+export async function dashboard(files = [], block = false, rules = null, label = '', prompts = null, riskConfig) {
   if (files.length) { rules = null; prompts = null }
   const mode = files.length ? 'History' : prompts ? 'Ask before forwarding' : block ? 'Blocking' : 'Monitoring'
   const token = randomBytes(24).toString('hex')
@@ -97,7 +98,7 @@ export async function dashboard(files = [], block = false, rules = null, label =
         items.push(rules ? {...row, current:rules.approved(row.host)} : row)
     }
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
-      pending:prompts?.list(),agents:[...agents].sort(), ...summarize(selected),
+      assessment:assess(selected,riskConfig),pending:prompts?.list(),agents:[...agents].sort(), ...summarize(selected),
       label,profile:rules?.profile,rules:rules?.list(),unique:counts.size,protocols,
       top:[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5),
       mode,total,skipped,items,matches,blocked,warnings,retained:rows.length

@@ -471,3 +471,17 @@ test('device monitoring follows named agent trees and includes unrelated PIDs on
   assert.deepEqual([...deviceOwners(tree)],[[41,'Codex'],[42,'Codex'],[43,'Claude Code']])
   assert.equal(deviceOwners(tree,true).get(44),'Other process')
 })
+
+import { assess, riskSettings } from './risk.mjs'
+test('scoring separates agent minutes, detects spikes, bursts and fanout, and caps priority',()=>{
+  const row=(minute,host,agent='Codex')=>({agent,host,ms:minute*60000,decision:'Warning'})
+  const prior=Array.from({length:5},(_,i)=>row(i,'example.org'))
+  const recent=Array.from({length:8},(_,i)=>row(5,i+'.test'))
+  assert.equal(assess([...prior,...recent]).count,3)
+  assert.equal(assess([...prior,...recent]).score,65)
+  assert.equal(assess(recent.map((r,i)=>({...r,agent:String(i%2)}))).count,0)
+  assert.equal(assess(recent,riskSettings({anomalyWeight:100})).score,100)
+  assert.equal(assess([]).score,0)
+  assert.throws(()=>riskSettings({burst:0}))
+  assert.throws(()=>riskSettings({typo:1}))
+})
