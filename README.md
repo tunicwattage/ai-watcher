@@ -45,3 +45,38 @@ Exact names cover only that host. A leading `*.` covers one or more subdomain la
 * Direct sockets, DNS, QUIC, proxy-ignoring SDKs and detached agents can escape observation. HTTP upgrades and proxy chaining are unsupported.
 
 See [architecture, validation and roadmap](ARCHITECTURE.md). Licensed under [Apache 2.0](LICENSE) for permissive reuse with an explicit patent grant.
+
+## Codex managed domains
+
+```sh
+node watch.mjs --notify --codex requirements.toml -- codex
+```
+
+Supply a trusted local TOML file using the [Codex managed configuration format](https://developers.openai.com/codex/enterprise/managed-configuration/).
+
+```toml
+[experimental_network.domains]
+"api.openai.com" = "allow"
+"**.example.org" = "allow"
+"private.example.org" = "deny"
+```
+
+A matching deny wins. For Codex, ** followed by a dot includes the apex and subdomains. A single star followed by a dot excludes the apex. Legacy `allowed_domains` and optional `denied_domains` arrays under `[experimental_network]` work separately. Mixing formats is rejected.
+
+This compares requests with the supplied domain list only. It ignores enablement flags and does not merge profiles, remote admin policies, runtime approvals or local network exceptions. Unlisted destinations trigger warnings even when Codex permits them. Opening the file does not change Codex settings. Keep policy files containing private configuration out of Git.
+
+## Desktop warnings
+
+Put `--notify` before any policy option. Warnings show the destination host and port, potentially in notification history or on the lock screen. Terminal alerts remain enabled for every mismatch. Desktop alerts are limited to once per host per minute (512 recent hosts), with at most three helpers running. Excess desktop alerts are dropped. A helper error disables desktop alerts for the rest of the session.
+
+| Platform | Requirement |
+| --- | --- |
+| Linux | Install notify-send (libnotify-bin on Debian/Ubuntu) and run in a desktop session with a notification service |
+| macOS | Allow notifications from Script Editor for the osascript helper |
+| Windows 10/11 | Windows PowerShell 5.1 with WinRT toast support and PowerShell notifications enabled |
+
+Run `node scripts/check-notification.mjs` on each desktop. Expect one notification for two identical events. Check notification history and Focus settings if the helper exits successfully without a banner. The OS can silently suppress delivery.
+
+## Agent integration check
+
+On Linux with Codex CLI on PATH, run `node scripts/check-codex.mjs` from the checkout. This uses a temporary home, no inherited credentials or proxy configuration, and a local streaming model fixture. Only run on networks that permit direct connections. Codex may independently attempt background connections. The check verifies one allowed and one denied scenario against the fixture port. It does not exercise a hosted model or sandbox tool traffic.
