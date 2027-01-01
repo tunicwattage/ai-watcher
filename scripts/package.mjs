@@ -1,0 +1,69 @@
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+process.umask(0o022)
+process.chdir(fileURLToPath(new URL('../',import.meta.url)))
+const target = process.argv[2]
+const {version} = JSON.parse(readFileSync('package.json'))
+const work = mkdtempSync(join(tmpdir(),'ai-watcher-build-'))
+const output = resolve('dist/ai-watcher-'+version)
+const payload = join(work,'payload')
+const run = (cmd,args) => execFileSync(cmd,args,{cwd:work,stdio:'inherit'})
+try {
+  mkdirSync('dist',{recursive:true})
+  mkdirSync(payload)
+  for (const name of ['audit.mjs','dashboard.html','dashboard.mjs','monitor.mjs','notify.mjs',
+    'policy.mjs','proxy.mjs','upstream.mjs','watch.mjs','LICENSE','README.md','example.txt',
+    'package.json','node_modules/smol-toml']) cpSync(name,join(payload,name),{recursive:true})
+  chmodSync(join(payload,'watch.mjs'),0o755)
+  run(process.execPath,['payload/watch.mjs','--help'])
+  if (target === 'linux' || target === 'pkg') {
+    const prefix = target === 'pkg' ? '/usr/local' : '/usr'
+    const bin = join(work,'root',prefix,'bin')
+    mkdirSync(bin,{recursive:true})
+    cpSync(payload,join(work,'root',prefix,'lib/ai-watcher'),{recursive:true})
+    writeFileSync(join(bin,'ai-watcher'),'#!/bin/sh\nexec node "$(dirname "$0")/../lib/ai-watcher/watch.mjs" "$@"\n',{mode:0o755})
+    for (const entry of readdirSync(join(work,'root'),{recursive:true,withFileTypes:true})) {
+      const name = join(entry.parentPath,entry.name)
+      chmodSync(name,entry.isDirectory() || name === join(bin,'ai-watcher') || entry.name === 'watch.mjs' ? 0o755 : 0o644)
+    }
+    if (target === 'pkg') {
+      run('pkgbuild',['--root','root','--identifier','io.github.tunicwattage.ai-watcher',
+        '--version',version,'--install-location','/',output+'.pkg'])
+    } else {
+      mkdirSync(join(work,'root/DEBIAN'))
+      writeFileSync(join(work,'root/DEBIAN/control'),`Package: ai-watcher
+Version: ${version}
+Architecture: all
+Maintainer: AI Watcher contributors <tunicwattage@users.noreply.github.com>
+Depends: nodejs (>= 22)
+Suggests: iproute2, procps, libnotify-bin
+Description: Local AI agent network watcher and audit dashboard
+`)
+      run('dpkg-deb',['--root-owner-group','--build','root',output+'.deb'])
+    }
+  } else if (target === 'mac') {
+    cpSync('installers/Install.command',join(work,'Install.command'))
+    rmSync(output+'-mac.zip',{force:true})
+    run('zip',['-qr',output+'-mac.zip','Install.command','payload'])
+  } else if (target === 'windows') {
+    cpSync('installers/windows.nsi',join(work,'windows.nsi'))
+    writeFileSync(join(payload,'ai-watcher.cmd'),'@echo off\r\nnode "%~dp0watch.mjs" %*\r\n')
+    const remove = []
+    function walk(dir) {
+      for (const entry of readdirSync(join(payload,dir),{withFileTypes:true})) {
+        const file = join(dir,entry.name)
+        if (entry.isDirectory()) walk(file)
+        remove.push((entry.isDirectory()?'RMDir':'Delete')+' "$INSTDIR\\'+file.replaceAll('/','\\')+'"')
+      }
+    }
+    walk('')
+    writeFileSync(join(work,'remove.nsh'),remove.join('\n')+'\n')
+    run('makensis',['-V2','-DVERSION='+version,'-DOUTPUT='+output+'-setup.exe','windows.nsi'])
+  } else throw Error('Expected linux, windows, mac or pkg')
+} finally {
+  rmSync(work,{recursive:true,force:true})
+}
