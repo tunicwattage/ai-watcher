@@ -196,3 +196,15 @@ test('new private audit file contains only scoped metadata for both decisions', 
   assert.deepEqual(readFileSync(path,'utf8').trim().split('\n').map(line => JSON.parse(line)),
     [true,false].map(approved => ({approved,host:'test.example'})))
 })
+
+import { family, peers } from './monitor.mjs'
+
+test('OS samples scope to descendants, ignore watcher and deduplicate peers', () => {
+  const tree = family(15,'17 16\n16 15\n15 1\n21 1')
+  assert.deepEqual([...tree],[15,16,17])
+  for (const [platform,data] of [
+    ['linux','0 0 x:1 127.0.0.1:88 users:(("a",pid=16,fd=1))\n0 0 x:2 [::1]:443 users:(("a",pid=17,fd=2))\n0 0 x:3 127.0.0.1:99 users:(("a",pid=21,fd=1))'],
+    ['darwin','p16\nn127.0.0.1:1->127.0.0.1:88\np17\nn[::1]:2->[::1]:443\np21\nn127.0.0.1:3->127.0.0.1:99'],
+    ['win32','16 127.0.0.1:88\r\n17 ::1:443\r\n21 127.0.0.1:99']
+  ]) assert.deepEqual([...peers(platform,data+'\n'+data,tree,88).values()],[{pid:17,host:'::1',port:443}])
+})
