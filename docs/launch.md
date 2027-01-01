@@ -1,4 +1,4 @@
-# AI Watcher 0.5.0 preview
+# AI Watcher 0.5.1 preview
 
 AI Watcher helps you review where a local AI agent connects. Launch an agent through the watcher to compare proxy destinations with a text allowlist, Claude Code settings or Codex managed domain rules. Activity stays on your computer. The watcher does not decrypt HTTPS.
 

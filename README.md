@@ -4,7 +4,7 @@ Get a terminal warning when a command requests a destination outside your approv
 
 **Early MVP.** Proxy monitoring is on by default. Add --tcp for sampled IP visibility. Silence cannot establish that an agent stayed in scope. A warning records an attempt, even if DNS, TLS or the connection fails.
 
-[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Release checklist](RELEASE.md) · [Apache-2.0](LICENSE)
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Release checklist](RELEASE.md) · [Pre-publication review](docs/preflight.md) · [Apache-2.0](LICENSE)
 
 ## Start with the standalone build
 
@@ -144,7 +144,7 @@ node watch.mjs --notify --tcp --audit session-01.jsonl --allow example.txt -- co
 
 All three flags are optional and precede the policy. Use a fresh audit path each time.
 
-**Upstream routing** reads HTTP_PROXY for plain requests and HTTPS_PROXY for CONNECT. ALL_PROXY supplies missing values. A single configured parent covers both protocols. Lowercase names work. Conflicting values and unsupported proxy schemes stop startup. HTTP and HTTPS parents may include URL-encoded Basic credentials. Prefer TLS to protect credentials on the wire. Treat all local users as trusted since they can use the same listener and upstream identity. Keep secrets out of command lines and Git.
+**Upstream routing** reads HTTP_PROXY for plain requests and HTTPS_PROXY for CONNECT. ALL_PROXY supplies missing values. A single configured parent covers both protocols. Lowercase names work. Conflicting values and unsupported proxy schemes stop startup. HTTP and HTTPS parents may include URL-encoded Basic credentials. Prefer TLS to protect credentials on the wire. A credentialed upstream automatically requires per-run local proxy authentication. Keep secrets out of command lines and Git.
 
 NO_PROXY supports comma or space separated exact hosts, IPs, host:port, leading dot or star-dot suffixes (including the apex), and a standalone star for all. Exclusions go direct **through the watcher**. CIDRs and suffixes with ports are unsupported. Review your environment before launching. A failed parent never triggers a direct retry.
 
@@ -159,7 +159,7 @@ An unlisted TCP peer means its literal IP was absent from the policy. A hostname
 * Warnings go to stderr with UTC time, host, port and HTTP or CONNECT. No telemetry. File logging is opt-in. Redirected stderr also contains the agent's own output. Protect it accordingly.
 * HTTPS passes through as an opaque tunnel. Plain HTTP passes through in cleartext. The watcher does not install a CA. A tunnel can carry other traffic, and remote browsing services can fetch sites the local machine never contacts.
 * The child gets fresh HTTP and HTTPS proxy variables, NODE_USE_ENV_PROXY=1 and no NO_PROXY exemptions. The watcher applies upstream routing itself. Keep required network controls in place.
-* Use on a trusted single-user machine. Other local clients can connect to the temporary unauthenticated listener. Alerts cannot prove which process sent a request. The watcher can reach local services. Proxy blocking alone cannot sandbox an agent.
+* Use on a trusted single-user machine. Use --proxy-auth to require local authentication in ordinary monitoring and blocking modes. --ask and upstream URLs containing credentials always require it. Clients must support Basic credentials in proxy URLs. A client that omits them receives HTTP 407. Do not share child environment dumps. Alerts cannot prove which process sent a request. The watcher can reach local services. Proxy blocking alone cannot sandbox an agent.
 * Direct sockets, DNS, QUIC, proxy-ignoring SDKs and detached agents can escape observation. HTTP upgrades are unsupported.
 
 See [architecture, validation and roadmap](ARCHITECTURE.md). Licensed under [Apache 2.0](LICENSE) for permissive reuse with an explicit patent grant.

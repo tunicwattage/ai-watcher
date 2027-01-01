@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 — pre-release
+
+* Local proxy authentication is now required for approval mode and credentialed parent proxies. Other sessions can opt in with --proxy-auth. Clients lacking proxy URL credential support may receive 407.
+* Windows installer now runs as an x64 executable. Added Mac layout and PowerShell syntax checks.
+* Publisher signing verifies temporary artifacts before naming them as signed. Apple notarization is a separate explicit step. No trusted production signatures have been issued here.
+
 ## 0.5.0 — development build
 
 * Added one-time, pre-forwarding proxy prompts with expiry and explicit-deny precedence.

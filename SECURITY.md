@@ -1,4 +1,4 @@
-# Security notes through 0.5.0
+# Security notes through 0.5.1
 
 This is a maintainer review of the watcher, dashboard, policy readers, logging and build scripts. It is not an independent audit. Use on a trusted, single-user computer with trusted policies, system utilities and installation directories.
 
@@ -19,7 +19,7 @@ Bundled runtimes must be updated by rebuilding. Verify archive pins against offi
 
 ## Remaining risks and release gates
 
-1. The proxy has no local client authentication. Other processes can generate alerts and use the watcher's upstream identity. Avoid shared machines and high-privilege proxy credentials. Add authenticated client isolation before multi-user deployment.
+1. The proxy requires an ephemeral Basic password when using --ask, a credentialed parent or --proxy-auth. The child receives credentials through the proxy URL. Children, descendants and other processes able to read that environment may reuse them. Ordinary observation and blocking without these options still allow other local clients. Use a trusted single-user machine. See the [pre-publication review](docs/preflight.md).
 2. An agent can ignore proxy settings. Approved tunnels, remote browsing, DNS changes and short-lived direct traffic can hide activity. IP samples can include inbound connections. Enforce strict egress with a separately managed sandbox or firewall. A label or PID is not proof of identity.
 3. Same-user agents can potentially access terminal output, browser data, policies or log files. A dashboard secret grants the permissions of its session. Avoid --manage with untrusted agents or shared terminals. Keep history and exported rules in a private directory. Logs are neither encrypted nor tamper-evident.
 4. Local traffic can consume CPU, sockets and disk. Rotation is opt-in. Dashboard searches scan retained events. Test load, file permissions and disk limits for the intended deployment.
