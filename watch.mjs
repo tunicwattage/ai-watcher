@@ -8,12 +8,13 @@ import { policy, managedPolicy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
 import { dashboard } from './dashboard.mjs'
+import { startTray } from './tray.mjs'
 import { monitor } from './monitor.mjs'
 import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
+const usage = 'Usage: node watch.mjs [--tray] [--notify] [--tcp] [--block] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
   if (argv[0] === '--detect' && argv.length === 1) {
     const found = await runningAgents()
@@ -28,7 +29,7 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
@@ -70,8 +71,9 @@ async function main(argv) {
     desktop?.(event)
   }
   const manage = flags.has('--manage')
-  const panel = manage || flags.has('--dashboard') ?
+  const panel = manage || flags.has('--dashboard') || flags.has('--tray') ?
     await dashboard([], block, manage ? rules : null, agent) : null
+  const closeTray = flags.has('--tray') ? startTray(panel.url,agent,block) : null
   function record(event) {
     event.agent = agent
     audit.write(event)
@@ -103,6 +105,7 @@ async function main(argv) {
   } finally {
     stop?.()
     server.stop()
+    closeTray?.()
     panel?.close()
     audit.close()
   }

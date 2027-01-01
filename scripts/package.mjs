@@ -16,8 +16,8 @@ try {
   mkdirSync('dist',{recursive:true})
   mkdirSync(payload)
   for (const name of ['audit.mjs','dashboard.html','dashboard.mjs','monitor.mjs','notify.mjs',
-    'analytics.mjs','agent.mjs','profile.mjs','policy.mjs','proxy.mjs','upstream.mjs','watch.mjs','LICENSE','SECURITY.md','README.md','example.txt',
-    'ARCHITECTURE.md','installers/README.md','docs/dashboard.png','docs/linux-notification.png','package.json','node_modules/smol-toml']) cpSync(name,join(payload,name),{recursive:true})
+    'tray.mjs','tray/windows.ps1','tray/mac.js','tray/linux.py','analytics.mjs','agent.mjs','profile.mjs','policy.mjs','proxy.mjs','upstream.mjs','watch.mjs','LICENSE','SECURITY.md','README.md','example.txt',
+    'ARCHITECTURE.md','installers/README.md','docs/dashboard.png','docs/history.png','docs/linux-notification.png','package.json','node_modules/smol-toml']) cpSync(name,join(payload,name),{recursive:true})
   chmodSync(join(payload,'watch.mjs'),0o755)
   run(process.execPath,['payload/watch.mjs','--help'])
   if (target === 'linux' || target === 'pkg') {
@@ -40,7 +40,7 @@ Version: ${version}
 Architecture: all
 Maintainer: AI Watcher contributors <tunicwattage@users.noreply.github.com>
 Depends: nodejs (>= 22)
-Suggests: iproute2, procps, libnotify-bin
+Suggests: iproute2, procps, libnotify-bin, python3-gi, gir1.2-gtk-3.0
 Description: Local AI agent network watcher and audit dashboard
 `)
       run('dpkg-deb',['--root-owner-group','--build','root',output+'.deb'])

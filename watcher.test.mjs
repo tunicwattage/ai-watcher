@@ -385,3 +385,13 @@ test('risk summary counts observations separately and chart keeps empty UTC inte
   assert.equal(result.bins[2].listed,1)
   assert.deepEqual(summarize([]).bins,[])
 })
+
+import { trayCommand } from './tray.mjs'
+test('tray launchers use bundled scripts, without private URLs on the command line',()=>{
+  for(const [os,script] of [['linux','linux.py'],['win32','windows.ps1'],['darwin','mac.js']]){
+    const cmd=trayCommand(os)
+    assert.ok(cmd.at(-1).endsWith(script))
+    assert.ok(statSync(cmd.at(-1)).isFile())
+    assert.ok(!cmd.join(' ').includes('http:'))
+  }
+})
