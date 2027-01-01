@@ -7,3 +7,12 @@ node_modules/
 *.profile.json
 *.profile.json.*
 ai-watcher-rules.json
+
+# Signing credentials and private material
+*.p12
+*.pfx
+*.key
+*.pem
+*.p8
+*.gpg
+*.kdbx

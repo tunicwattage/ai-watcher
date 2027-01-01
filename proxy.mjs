@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { connectParent } from './upstream.mjs'
 import http from 'node:http'
 import net from 'node:net'
@@ -11,7 +12,13 @@ function headers(input) {
   return result
 }
 
-export function createWatcher(approved, alert, route = () => null, audit = () => {}, block = false, prompts = null) {
+export function createWatcher(approved, alert, route = () => null, audit = () => {}, block = false, prompts = null, auth = '') {
+  const secret = Buffer.from('Basic '+Buffer.from(auth).toString('base64'))
+  function authorized(req) {
+    if (!auth) return true
+    const value = Buffer.from(req.headers['proxy-authorization'] || '')
+    return value.length === secret.length && timingSafeEqual(value,secret)
+  }
   let stopping = false
   async function destination(target, tunnel, client) {
     if (tunnel && !/^(?:\[[\da-f:.]+\]|[^:/@?#\\\s]+):\d+$/i.test(target))
@@ -36,6 +43,10 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
   }
 
   const server = http.createServer(async (req, res) => {
+    if (!authorized(req)) {
+      res.writeHead(407,{'Proxy-Authenticate':'Basic realm="AI Watcher"',connection:'close'}).end()
+      return
+    }
     let dest
     try { dest = await destination(req.url, false, res) }
     catch { res.writeHead(400).end(); return }
@@ -68,6 +79,10 @@ export function createWatcher(approved, alert, route = () => null, audit = () =>
   server.on('connect', async (req, client, head) => {
     let dest
     client.on('error', () => client.destroy())
+    if (!authorized(req)) {
+      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="AI Watcher"\r\nConnection: close\r\n\r\n')
+      return
+    }
     try { dest = await destination(req.url, true, client) }
     catch { client.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return }
     if (!dest || client.destroyed) return

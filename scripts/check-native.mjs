@@ -25,9 +25,12 @@ if (visual) {
   try {
     run('scripts/check-notification.mjs')
     await verify('Did exactly one check.example notification appear?')
-    const child = spawn(process.execPath,[entry,'--tray','--block','--allow','example.txt','--',
+    const child = spawn(process.execPath,[entry,'--proxy-auth','--tray','--block','--allow','example.txt','--',
       process.execPath,'-e',`
-        const req=require('node:http').request(process.env.HTTP_PROXY,{
+        const proxy = new URL(process.env.HTTP_PROXY)
+        const token = Buffer.from(proxy.username+':'+proxy.password).toString('base64')
+        const req=require('node:http').request(proxy.origin,{
+          headers:{'proxy-authorization':'Basic '+token},
           method:'CONNECT',path:'fixture.invalid:443',agent:false
         })
         req.on('connect',(_,socket)=>socket.destroy())

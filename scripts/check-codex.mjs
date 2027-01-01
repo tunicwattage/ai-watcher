@@ -29,7 +29,7 @@ try {
   for (const decision of ['deny','allow']) {
     writeFileSync(join(home,'rules.toml'), '[experimental_network.domains]\n"127.0.0.1"="'+decision+'"')
     const before = calls
-    const child = spawn(process.execPath,[resolve('watch.mjs'),'--auto','--',
+    const child = spawn(process.execPath,[resolve('watch.mjs'),'--proxy-auth','--auto','--',
       'codex','exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only',
       '-c','check_for_update_on_startup=false','-c','analytics.enabled=false',
       '-c','model_provider="fixture"','-c','model_providers.fixture.name="Fixture"',

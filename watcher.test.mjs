@@ -497,3 +497,29 @@ test('a newly restricted destination cannot be released by a stale prompt',async
   assert.equal(await pending,'refused')
   socket.destroy()
 })
+
+test('local proxy credentials gate both protocols before approvals and never reach the origin',async t=>{
+  const events=[]
+  const origin=await listen(t,http.createServer((req,res)=>{
+    assert.equal(req.headers['proxy-authorization'],undefined)
+    res.end('ok')
+  }))
+  const auth='watcher:unique'
+  const port=await listen(t,createWatcher(()=>true,()=>{},()=>null,e=>events.push(e),false,null,auth))
+  const opts={host:'127.0.0.1',port,path:'http://127.0.0.1:'+origin}
+  const [refused]=await once(http.get(opts),'response')
+  refused.resume()
+  assert.equal(refused.statusCode,407)
+  const req=http.request({...opts,path:'127.0.0.1:'+origin,method:'CONNECT',headers:{'Proxy-Authorization':'Basic wrong'}})
+  req.end()
+  const [reply,socket]=await once(req,'connect')
+  socket.destroy()
+  assert.equal(reply.statusCode,407)
+  assert.equal(events.length,0)
+  const [ok]=await once(http.get({...opts,headers:{'Proxy-Authorization':'Basic '+Buffer.from(auth).toString('base64')}}),'response')
+  ok.resume()
+  assert.equal(ok.statusCode,200)
+  assert.equal(events.length,1)
+  assert.ok(!JSON.stringify(events).includes('unique'))
+  assert.ok(routes({HTTP_PROXY:'http://user:password@proxy.example'}).credentialed)
+})

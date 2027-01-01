@@ -30,7 +30,7 @@ export function routes(env) {
   }
   const parents = [parse(plain || secure), parse(secure || plain)]
   const bypass = (read('NO_PROXY') || '').toLowerCase().split(/[\s,]+/).filter(Boolean)
-  return (host, port, tunnel) => {
+  const route = (host, port, tunnel) => {
     const name = host.includes(':') ? '['+host+']' : host
     for (const entry of bypass) {
       if (entry === '*' || entry === host || entry === name || entry === name+':'+port) return null
@@ -39,6 +39,8 @@ export function routes(env) {
     }
     return parents[Number(tunnel)]
   }
+  route.credentialed = parents.some(parent => Boolean(parent.headers['proxy-authorization']))
+  return route
 }
 
 export function connectParent(parent, authority, client, ready, fail) {

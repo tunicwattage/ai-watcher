@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomBytes } from 'node:crypto'
 import { riskSettings } from './risk.mjs'
 import { approvals } from './approvals.mjs'
 import { readFileSync } from 'node:fs'
@@ -16,7 +17,7 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--risk settings.json] [--tray] [--notify] [--tcp] [--block | --ask] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
+const usage = 'Usage: node watch.mjs [--risk settings.json] [--tray] [--notify] [--tcp] [--block | --ask] [--proxy-auth] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
   let risk
   if (argv[0] === '--risk') {
@@ -37,7 +38,7 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--device','--device-all','--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--proxy-auth','--device','--device-all','--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
@@ -57,7 +58,7 @@ async function main(argv) {
   let block = ask || flags.has('--block')
   let stop
   const device = flags.has('--device') || flags.has('--device-all')
-  if (device && (block || flags.has('--manage') || flags.has('--profile') ||
+  if (device && (block || flags.has('--proxy-auth') || flags.has('--manage') || flags.has('--profile') ||
       (flags.has('--device') && flags.has('--device-all')) || argv.length !== 2 ||
       !['--allow','--codex','--claude'].includes(argv[0]))) throw Error('Device monitoring takes one explicit policy and is observation-only')
   if (device) argv.push('--','device')
@@ -120,11 +121,14 @@ async function main(argv) {
     }
     return
   }
-  const server = createWatcher(approved, alert, route, record, block, prompts)
+  const auth = (ask || route.credentialed || flags.has('--proxy-auth')) ?
+    'watcher:'+randomBytes(24).toString('hex') : ''
+  if (auth) console.error('[ai-watcher] Local proxy authentication required. Clients must support proxy URL credentials.')
+  const server = createWatcher(approved, alert, route, record, block, prompts, auth)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {
-    const proxy = 'http://127.0.0.1:' + server.address().port
+    const proxy = 'http://'+(auth ? auth+'@' : '')+'127.0.0.1:' + server.address().port
     const env = {...process.env}
     for (const key of Object.keys(env))
       if (/^(http|https|all|no)_proxy$/i.test(key)) delete env[key]
