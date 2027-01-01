@@ -1,3 +1,4 @@
+Target amd64-unicode
 Unicode true
 RequestExecutionLevel user
 Name "AI Watcher"
