@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import net from 'node:net'
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { policy } from './policy.mjs'
+import { createWatcher } from './proxy.mjs'
+
+test('exact names, boundaries, IDNs and IP addresses', () => {
+  const allowed = policy('--allow', '# comment\r\nEXAMPLE.org. # ok\n*.test.org\nbücher.example\n::1')
+  for (const host of ['example.org','a.b.test.org','xn--bcher-kva.example','0:0:0:0:0:0:0:1'])
+    assert.ok(allowed(host))
+  for (const host of ['test.org','eviltest.org','a.example.org','example.org.evil','127.0.0.1'])
+    assert.ok(!allowed(host))
+  assert.ok(!policy('--allow','')('example.org'))
+})
+test('Claude settings and invalid sources', () => {
+  assert.ok(policy('--claude','{"sandbox":{"network":{"allowedDomains":["api.example"]}}}')('api.example'))
+  assert.throws(() => policy('--claude','{}'))
+  for (const rule of ['*','*.127.0.0.1','https://example.org','a:88','a..b'])
+    assert.throws(() => policy('--allow',rule))
+})
+
+async function listen(t, server) {
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => server.stop ? server.stop() : server.close())
+  return server.address().port
+}
+test('HTTP forwards body and strips proxy credentials without logging private fields', async t => {
+  const events = []
+  const port = await listen(t,createWatcher(() => false, e => events.push(e)))
+  const origin = await listen(t,http.createServer((req,res) => {
+    assert.equal(req.headers['proxy-authorization'], undefined)
+    assert.equal(req.url,'/private?secret')
+    req.pipe(res)
+  }))
+  const req = http.request({host:'127.0.0.1', port, method:'POST',
+    path:'http://127.0.0.1:' + origin + '/private?secret',
+    headers:{'proxy-authorization':'secret'}})
+  req.end('private')
+  const [res] = await once(req,'response')
+  let body = ''
+  for await (const chunk of res) body += chunk
+  assert.equal(body,'private')
+  assert.equal(events.length,1)
+  assert.doesNotMatch(JSON.stringify(events),/private|secret/)
+})
+test('CONNECT carries opaque bytes and approved destinations stay quiet', async t => {
+  const events = []
+  const port = await listen(t,createWatcher(policy('--allow','127.0.0.1'), e => events.push(e)))
+  const echo = await listen(t,net.createServer(socket => socket.pipe(socket)))
+  const req = http.request({host:'127.0.0.1',port,method:'CONNECT',path:'127.0.0.1:' + echo})
+  req.end()
+  const [res,socket] = await once(req,'connect')
+  assert.equal(res.statusCode,200)
+  socket.write('opaque')
+  const [data] = await once(socket,'data')
+  socket.destroy()
+  assert.equal(data.toString(),'opaque')
+  assert.deepEqual(events,[])
+})
+test('wrapper reports a CONNECT attempt and preserves exit status', async () => {
+  const child = spawn(process.execPath,['watch.mjs','--allow','example.txt','--',process.execPath,'-e',
+    `const req = require('node:http').request(process.env.HTTPS_PROXY, {
+       method:'CONNECT', path:'127.0.0.1:1', agent:false
+     })
+     req.on('connect', (_,socket) => {socket.destroy(); process.exitCode=17})
+     req.end()`], {env:{...process.env, HTTP_PROXY:'', HTTPS_PROXY:'', ALL_PROXY:'',
+       http_proxy:'', https_proxy:'', all_proxy:''}})
+  let output = ''
+  child.stderr.on('data', data => output += data)
+  const [status] = await once(child,'close')
+  assert.equal(status,17,output)
+  assert.match(output,/UNAPPROVED .*"host":"127.0.0.1".*"type":"CONNECT"/)
+})
+test('refuses to replace an upstream proxy', async () => {
+  const child = spawn(process.execPath,['watch.mjs','--allow','example.txt','--',process.execPath,'-v'],
+    {env:{...process.env, HTTP_PROXY:'http://localhost:9876'}})
+  let output = ''
+  child.stderr.on('data', data => output += data)
+  const [status] = await once(child,'close')
+  assert.equal(status,1)
+  assert.match(output,/upstream proxy/)
+})
