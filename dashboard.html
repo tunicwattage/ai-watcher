@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Watcher · Network activity</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7f8;color:#192f39;font:15px system-ui,sans-serif}
+header{background:#102d37;color:white}nav,main{width:min(1140px,93%);margin:auto}nav,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{height:66px;font-weight:650;font-size:18px}svg{vertical-align:middle;margin-right:10px}#state{color:#9bead6;font:14px system-ui}
+h1{font-size:30px;letter-spacing:-1px;margin:34px 0 6px}p,footer{color:#516975;font-size:14px}p{margin:0 0 24px}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
+article,.panel{border:1px solid #dbe3e6;background:white;border-radius:12px}article{padding:18px;color:#506673;font-weight:550}b{display:block;font-size:30px;color:#153943;margin-top:8px;font-variant-numeric:tabular-nums}
+#blocked{color:#b53845}#warnings{color:#9b5800}.bar,footer{padding:16px}input,select,button{background:white;font:inherit;color:inherit;border:1px solid #c8d6da;padding:9px 12px;border-radius:7px}input{flex:1;min-width:170px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover:enabled{background:#e3f5f1}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}td,th{text-align:left;border-bottom:1px solid #e7edef;padding:13px 16px}th{background:#f4f8f9;color:#526877;font-size:12px}td:nth-child(2){font-family:monospace}span.tag{border-radius:6px;padding:4px 8px;background:#dbf5ed;color:#11634e;font-weight:600;font-size:12px}.tag.Warning,.tag.Unlisted{background:#fff1d4;color:#8b4c03}.tag.Blocked{background:#ffe5e7;color:#a52634}
+@media(max-width:600px){article{padding:10px;font-size:13px}section{gap:6px}h1{font-size:25px}}
+</style>
+<header><nav><div><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#8eead3" stroke-width="2.4"><circle cx="17" cy="17" r="15"/><path d="M3 17h8l3-7 6 14 3-7h8"/></svg>AI Watcher</div><div id="state" role="status">Connecting…</div></nav></header>
+<main><h1>Network activity</h1><p id="note">Local session</p>
+<section><article>Events<b id="matches">–</b></article><article>Warnings<b id="warnings">–</b></article><article>Blocked<b id="blocked">–</b></article></section>
+<div class="panel"><div class="bar"><input id="query" type="search" aria-label="Search events" placeholder="Search host, port, date, PID or file"><select id="filter" aria-label="Decision"><option value="">All decisions</option><option>Approved</option><option>Warning</option><option>Blocked</option><option>Listed</option><option>Unlisted</option></select><button id="pause">Pause</button></div>
+<div style="overflow:auto"><table><thead><tr><th>Time (UTC)</th><th>Destination</th><th>Type</th><th>Decision</th><th>PID</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer><div id="range"></div><div><button id="prev">Previous</button> <button id="next">Next</button></div></footer></div>
+<p style="margin-top:18px">TCP peers are observed by IP. Only proxy requests can be blocked.</p></main>
+<script>
+const el=id=>document.getElementById(id)
+const key=location.hash.slice(1)
+let offset=0, paused=false, version=0, timer
+async function load(){
+  clearTimeout(timer)
+  const current=++version
+  try {
+    const params=new URLSearchParams({q:el('query').value,filter:el('filter').value,offset})
+    const res=await fetch('/events?'+params,{headers:{Authorization:'Bearer '+key}})
+    if(!res.ok)throw Error()
+    const data=await res.json()
+    if(current!==version)return
+    const history=data.mode==='History'
+    el('state').textContent=paused?'Paused':history?'Saved history':'● Live · '+data.mode
+    el('pause').hidden=history
+    el('note').textContent=data.retained+' of '+data.total+' events available · Totals follow your filters'+(data.skipped?' · '+data.skipped+' invalid records skipped':'')
+    for(const id of ['matches','blocked','warnings'])el(id).textContent=data[id].toLocaleString()
+    el('rows').replaceChildren()
+    for(const row of data.items){
+      const tr=el('rows').insertRow()
+      const host=row.host.includes(':')?'['+row.host+']':row.host
+      for(const text of [new Date(row.time).toISOString().slice(0,19).replace('T',' '),host+':'+row.port,row.type,row.decision,row.pid||'—',row.session]){
+        const span=document.createElement('span')
+        span.textContent=text
+        if(text===row.decision)span.className='tag '+text
+        tr.insertCell().append(span)
+      }
+    }
+    el('range').textContent=data.matches?(offset+1)+'–'+(offset+data.items.length)+' of '+data.matches:'No matching events'
+    el('prev').disabled=!offset
+    el('next').disabled=offset+50>=data.matches
+    if(!history&&!paused)timer=setTimeout(load,2000)
+  }catch{if(current===version)el('state').textContent='Disconnected · Check the private link or session'}
+}
+el('query').oninput=el('filter').onchange=()=>{offset=0;load()}
+el('prev').onclick=()=>{offset-=50;load()}
+el('next').onclick=()=>{offset+=50;load()}
+el('pause').onclick=()=>{paused=!paused;el('pause').textContent=paused?'Resume':'Pause';load()}
+load()
+</script></html>

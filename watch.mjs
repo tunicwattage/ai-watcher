@@ -5,16 +5,22 @@ import { once } from 'node:events'
 import { policy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
+import { dashboard } from './dashboard.mjs'
 import { monitor } from './monitor.mjs'
 import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]'
+const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]'
 async function main(argv) {
+  if (argv[0] === '--history') {
+    if (argv.length < 2) throw Error(usage)
+    await dashboard(argv.slice(1))
+    return
+  }
   const flags = new Set()
   const options = {}
-  while (['--notify','--tcp','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--notify','--tcp','--dashboard','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
@@ -41,7 +47,12 @@ async function main(argv) {
     console.error(event.type === 'TCP' ? '[ai-watcher] UNLISTED TCP PEER' : '[ai-watcher] UNAPPROVED', JSON.stringify(event))
     desktop?.(event)
   }
-  const server = createWatcher(approved, alert, route, audit.write, block)
+  const panel = flags.has('--dashboard') ? await dashboard([], block) : null
+  function record(event) {
+    audit.write(event)
+    panel?.add(event)
+  }
+  const server = createWatcher(approved, alert, route, record, block)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {
@@ -56,7 +67,7 @@ async function main(argv) {
     const child = spawn(command, args, {env, stdio: 'inherit'})
     if (tcp && child.pid) stop = monitor(child.pid,server.address().port,event => {
       event.approved = approved(event.host)
-      audit.write(event)
+      record(event)
       if (!event.approved) alert(event)
     })
     const forward = signal => child.kill(signal)
@@ -67,6 +78,7 @@ async function main(argv) {
   } finally {
     stop?.()
     server.stop()
+    panel?.close()
     audit.close()
   }
 }

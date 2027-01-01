@@ -246,3 +246,36 @@ test('rotation keeps the latest complete segments and leaves unrelated files alo
   assert.equal(JSON.parse(readFileSync(file+'.000002.jsonl')).host,'three')
   assert.equal(statSync(file+'.other').size,0)
 })
+
+import { dashboard } from './dashboard.mjs'
+
+test('private dashboard rejects missing credentials, filters and paginates without exposing request bodies',async t=>{
+  const panel = await dashboard([],true)
+  t.after(()=>panel.close())
+  const [url,key] = panel.url.split('#')
+  const endpoint = url+'events?'
+  const headers = {Authorization:'Bearer '+key}
+  assert.equal((await fetch(endpoint)).status,403)
+  assert.equal((await fetch(endpoint,{headers:{...headers,Origin:'https://other.example'}})).status,403)
+  for(let i=0;i<51;i++) panel.add({time:new Date().toISOString(),host:'test.example',port:443,
+    type:'CONNECT',approved:false,blocked:true,body:'secret'})
+  const result = await (await fetch(endpoint+'q=test&filter=Blocked&offset=50',{headers})).json()
+  assert.equal(result.items.length,1)
+  assert.equal(result.blocked,51)
+  assert.ok(!JSON.stringify(result).includes('secret'))
+})
+
+test('history reads older records and reports malformed lines',async t=>{
+  const dir = mkdtempSync(join(tmpdir(),'aw-history-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const path=join(dir,'log.jsonl')
+  const audit=auditFile(path)
+  audit.write({time:new Date().toISOString(),type:'TCP',host:'::1',port:80,approved:false})
+  audit.close()
+  const panel=await dashboard([path,'example.txt'])
+  t.after(()=>panel.close())
+  const [url,key]=panel.url.split('#')
+  const result=await (await fetch(url+'events?q=log.jsonl',{headers:{Authorization:'Bearer '+key}})).json()
+  assert.equal(result.skipped,1)
+  assert.equal(result.items[0].decision,'Unlisted')
+})
