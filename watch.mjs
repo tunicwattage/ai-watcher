@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { detectAgent, autoSource } from './agent.mjs'
 import { policy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
@@ -11,7 +12,7 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]'
+const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]'
 async function main(argv) {
   if (argv[0] === '--history') {
     if (argv.length < 2) throw Error(usage)
@@ -36,10 +37,15 @@ async function main(argv) {
   const desktop = flags.has('--notify') ? notifier() : null
   const tcp = flags.has('--tcp'), block = flags.has('--block')
   let stop
-  const [source, file, separator, command, ...args] = argv
+  const automatic = argv[0] === '--auto'
+  if (automatic) argv.splice(1,0,'')
+  let [source, file, separator, command, ...args] = argv
   if (source === '--help') return console.log(usage)
-  if (!command || separator !== '--' || !['--allow','--claude','--codex'].includes(source))
+  if (!command || separator !== '--' || !['--auto','--allow','--claude','--codex'].includes(source))
     throw Error(usage)
+  const agent = detectAgent(command,args)
+  if (automatic) [source,file] = autoSource(agent)
+  console.error('[ai-watcher] Command label:',agent)
   const approved = policy(source, readFileSync(file, 'utf8'))
   const route = routes(process.env)
   const audit = auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))
@@ -49,6 +55,7 @@ async function main(argv) {
   }
   const panel = flags.has('--dashboard') ? await dashboard([], block) : null
   function record(event) {
+    event.agent = agent
     audit.write(event)
     panel?.add(event)
   }

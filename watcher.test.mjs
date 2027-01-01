@@ -279,3 +279,16 @@ test('history reads older records and reports malformed lines',async t=>{
   assert.equal(result.skipped,1)
   assert.equal(result.items[0].decision,'Unlisted')
 })
+
+import { detectAgent, autoSource } from './agent.mjs'
+
+test('agent identification uses the launch executable, never prompt text',()=>{
+  assert.equal(detectAgent('C:\\Tools\\CODEX.EXE'),'Codex')
+  assert.equal(detectAgent('node',['/opt/@anthropic-ai/claude-code/cli.js']),'Claude Code')
+  assert.equal(detectAgent('echo',['codex']),'Other command')
+  assert.equal(detectAgent('aider'),'Aider')
+  assert.equal(detectAgent('fake-codex'),'Other command')
+  assert.deepEqual(autoSource('Codex',{AI_WATCHER_CODEX_REQUIREMENTS:'test.toml'}),['--codex','test.toml'])
+  assert.deepEqual(autoSource('Claude Code',{},'home'),['--claude',join('home','.claude','settings.json')])
+  assert.throws(()=>autoSource('Other command'))
+})
