@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { detectAgent, autoSource } from './agent.mjs'
-import { policy } from './policy.mjs'
+import { policy, managedPolicy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
 import { dashboard } from './dashboard.mjs'
@@ -12,7 +12,7 @@ import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]'
+const usage = 'Usage: node watch.mjs [--notify] [--tcp] [--block] [--dashboard | --manage] [--rules edits.json] [--audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --history file.jsonl [more files...]'
 async function main(argv) {
   if (argv[0] === '--history') {
     if (argv.length < 2) throw Error(usage)
@@ -21,14 +21,14 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--notify','--tcp','--dashboard','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--notify','--tcp','--dashboard','--manage','--rules','--block','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
-    if (['--audit','--rotate-mb','--keep'].includes(name)) {
+    if (['--audit','--rules','--rotate-mb','--keep'].includes(name)) {
       const value = argv.shift()
       if (!value || value.startsWith('--')) throw Error(usage)
-      if (name !== '--audit' && !/^[1-9]\d{0,5}$/.test(value)) throw Error(usage)
+      if (['--rotate-mb','--keep'].includes(name) && !/^[1-9]\d{0,5}$/.test(value)) throw Error(usage)
       options[name] = value
     }
   }
@@ -46,14 +46,18 @@ async function main(argv) {
   const agent = detectAgent(command,args)
   if (automatic) [source,file] = autoSource(agent)
   console.error('[ai-watcher] Command label:',agent)
-  const approved = policy(source, readFileSync(file, 'utf8'))
+  const base = policy(source, readFileSync(file, 'utf8'))
+  const rules = managedPolicy(base, options['--rules'] ? JSON.parse(readFileSync(options['--rules'],'utf8')) : [])
+  const approved = rules.approved
   const route = routes(process.env)
   const audit = auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))
   const alert = event => {
     console.error(event.type === 'TCP' ? '[ai-watcher] UNLISTED TCP PEER' : '[ai-watcher] UNAPPROVED', JSON.stringify(event))
     desktop?.(event)
   }
-  const panel = flags.has('--dashboard') ? await dashboard([], block) : null
+  const manage = flags.has('--manage')
+  const panel = manage || flags.has('--dashboard') ?
+    await dashboard([], block, manage ? rules : null, agent) : null
   function record(event) {
     event.agent = agent
     audit.write(event)

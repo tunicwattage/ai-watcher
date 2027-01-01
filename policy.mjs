@@ -73,5 +73,29 @@ function codexPolicy(data) {
     for (const name of deny ?? []) add(name, 'deny')
   }
   const approved = matcher(rules.allow), denied = matcher(rules.deny)
-  return host => approved(host) && !denied(host)
+  return Object.assign(host => approved(host) && !denied(host), {denied})
+}
+
+// Exact, session-scoped rules. Keep the imported policy immutable.
+export function managedPolicy(base, saved = []) {
+  const edits = new Map()
+  function update({host,action}) {
+    const name = normalize(host)
+    if (host !== name || !['allow','restrict','reset'].includes(action))
+      throw Error('Expected a canonical exact hostname and valid action')
+    if (action === 'allow' && base.denied?.(name)) throw Error('Explicit Codex deny')
+    if (action === 'reset') return edits.delete(name)
+    if (edits.size >= 512 && !edits.has(name)) throw Error('Rule limit reached')
+    edits.set(name,action)
+  }
+  if (!Array.isArray(saved)) throw Error('Expected a rule array')
+  for (const rule of saved) update(rule)
+  return {
+    update,
+    list:()=>Array.from(edits,([host,action])=>({host,action})),
+    approved(value) {
+      const name = normalize(value)
+      return edits.has(name) ? edits.get(name) === 'allow' : base(name)
+    }
+  }
 }

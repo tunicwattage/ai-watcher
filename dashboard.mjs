@@ -5,19 +5,20 @@ import { createReadStream, readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { basename } from 'node:path'
 
-export async function dashboard(files = [], block = false) {
+export async function dashboard(files = [], block = false, rules = null, label = '') {
+  if (files.length) rules = null
   const mode = files.length ? 'History' : block ? 'Blocking' : 'Monitoring'
   const token = randomBytes(24).toString('hex')
   const page = readFileSync(new URL('./dashboard.html', import.meta.url))
   const rows = []
   let skipped = 0, total = 0
-  function add({time,type,host,port,pid,approved,blocked},session='Live') {
+  function add({time,type,host,port,pid,approved,blocked,agent},session='Live') {
     if (!['CONNECT','HTTP','TCP'].includes(type) || typeof host !== 'string' ||
         host.length > 253 || typeof time !== 'string' || !Number.isFinite(Date.parse(time)) ||
         !Number.isInteger(port) || typeof approved !== 'boolean') { skipped++; return }
     const decision = type === 'TCP' ? (approved ? 'Listed' : 'Unlisted') :
       blocked === true ? 'Blocked' : approved ? 'Approved' : 'Warning'
-    const row = {time,type,host,port,pid:Number.isInteger(pid) ? pid : '',decision,session}
+    const row = {time,type,host,port,pid:Number.isInteger(pid) ? pid : '',decision,session,agent:typeof agent === 'string' ? agent.slice(0,48) : label}
     if (files.length && rows.length >= 100000) throw Error('History exceeds 100,000 events. Select fewer segments.')
     rows[total++ % 100000] = row
   }
@@ -32,13 +33,29 @@ export async function dashboard(files = [], block = false) {
   }
   if (files.length) rows.sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))
   let origin
-  const server = http.createServer((req,res)=>{
+  const server = http.createServer(async (req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
     res.setHeader('X-Content-Type-Options','nosniff')
-    if (req.method !== 'GET' || req.headers.host !== origin.slice(7) ||
+    if (req.headers.host !== origin.slice(7) ||
         (req.headers.origin && req.headers.origin !== origin)) return res.writeHead(403).end()
+    if (req.method === 'POST' && req.url === '/rules' && rules &&
+        req.headers.origin === origin && req.headers.authorization === 'Bearer '+token &&
+        req.headers['content-type'] === 'application/json') {
+      try {
+        let body = ''
+        for await (const chunk of req) {
+          if (body.length + chunk.length > 1024) return res.writeHead(413).end()
+          body += chunk
+        }
+        const change = JSON.parse(body)
+        rules.update(change)
+        console.error('[ai-watcher] Session rule',change.action,change.host)
+        return res.writeHead(204).end()
+      } catch { return res.writeHead(400).end() }
+    }
+    if (req.method !== 'GET') return res.writeHead(403).end()
     if (req.url === '/') return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(page)
     if (!req.url.startsWith('/events?') || req.headers.authorization !== 'Bearer '+token)
       return res.writeHead(403).end()
@@ -46,17 +63,22 @@ export async function dashboard(files = [], block = false) {
     const term = (params.get('q') || '').toLowerCase()
     const filter = params.get('filter')
     const offset = Math.max(0,Number(params.get('offset')) || 0)
-    const items = []
+    const items = [], counts = new Map()
+    const protocols = {HTTP:0,CONNECT:0,TCP:0}
     let matches = 0, blocked = 0, warnings = 0
     for (let i=total-1; i>=total-rows.length; i--) {
       const row = rows[i % 100000]
       if (filter && row.decision !== filter) continue
       if (term && !Object.values(row).join(' ').toLowerCase().includes(term)) continue
+      counts.set(row.host,(counts.get(row.host) || 0)+1)
+      protocols[row.type]++
       if (row.decision === 'Blocked') blocked++
       if (['Warning','Unlisted'].includes(row.decision)) warnings++
       if (matches++ >= offset && items.length < 50) items.push(row)
     }
     res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({
+      label,rules:rules?.list(),unique:counts.size,protocols,
+      top:[...counts].sort((a,b)=>b[1]-a[1]).slice(0,5),
       mode,total,skipped,items,matches,blocked,warnings,retained:rows.length
     }))
   })

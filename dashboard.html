@@ -10,18 +10,75 @@ article,.panel{border:1px solid #dbe3e6;background:white;border-radius:12px}arti
 #blocked{color:#b53845}#warnings{color:#9b5800}.bar,footer{padding:16px}input,select,button{background:white;font:inherit;color:inherit;border:1px solid #c8d6da;padding:9px 12px;border-radius:7px}input{flex:1;min-width:170px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover:enabled{background:#e3f5f1}
 table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}td,th{text-align:left;border-bottom:1px solid #e7edef;padding:13px 16px}th{background:#f4f8f9;color:#526877;font-size:12px}td:nth-child(2){font-family:monospace}span.tag{border-radius:6px;padding:4px 8px;background:#dbf5ed;color:#11634e;font-weight:600;font-size:12px}.tag.Warning,.tag.Unlisted{background:#fff1d4;color:#8b4c03}.tag.Blocked{background:#ffe5e7;color:#a52634}
 @media(max-width:600px){article{padding:10px;font-size:13px}section{gap:6px}h1{font-size:25px}}
+section{margin-bottom:14px}.insights{display:grid;grid-template-columns:3fr 2fr;gap:14px;margin-bottom:14px}
+h2,summary{font-size:15px;font-weight:650;margin:0 0 12px;color:#193943}summary{cursor:pointer;margin:0}
+.stat{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 40px;align-items:center;gap:10px;font-size:13px;margin-top:9px}
+.stat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stat span:last-child{text-align:right}
+meter{width:100%;height:14px;accent-color:#098474}meter::-webkit-meter-optimum-value{background:#098474}
+details{padding:16px;margin-bottom:14px}details p{margin:10px 0}form{display:flex;flex-wrap:wrap;gap:8px}
+td button,#edits button{font-size:13px;padding:5px 9px}#edits div{display:flex;align-items:center;justify-content:space-between;padding-top:8px;overflow-wrap:anywhere}
+#feedback{color:#245663;font-weight:600;margin:10px 0}#feedback:empty{display:none}
+@media(max-width:680px){.insights{grid-template-columns:1fr}}
 </style>
 <header><nav><div><svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="#8eead3" stroke-width="2.4"><circle cx="17" cy="17" r="15"/><path d="M3 17h8l3-7 6 14 3-7h8"/></svg>AI Watcher</div><div id="state" role="status">Connecting…</div></nav></header>
 <main><h1>Network activity</h1><p id="note">Local session</p>
 <section><article>Events<b id="matches">–</b></article><article>Warnings<b id="warnings">–</b></article><article>Blocked<b id="blocked">–</b></article></section>
+<div class="insights"><article><h2 id="unique">Top destinations</h2><div id="hosts"></div></article><article><h2>Traffic by type</h2><div id="types"></div></article></div>
+<details class="panel" id="manage" hidden><summary id="summary">Session rules</summary>
+<p>Changes cover all ports for one exact host. Retry blocked requests after approval. Reset restores the imported policy.</p>
+<form id="edit"><input id="host" aria-label="Exact hostname" maxlength="253" placeholder="api.example.org" required><select id="action" aria-label="Rule"><option value="allow">Allow</option><option value="restrict">Mark unapproved</option></select><button>Apply</button><button type="button" id="save">Export rules</button></form><div id="edits"></div></details>
+<div role="status" id="feedback"></div>
 <div class="panel"><div class="bar"><input id="query" type="search" aria-label="Search events" placeholder="Search host, port, date, PID or file"><select id="filter" aria-label="Decision"><option value="">All decisions</option><option>Approved</option><option>Warning</option><option>Blocked</option><option>Listed</option><option>Unlisted</option></select><button id="pause">Pause</button></div>
-<div style="overflow:auto"><table><thead><tr><th>Time (UTC)</th><th>Destination</th><th>Type</th><th>Decision</th><th>PID</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div style="overflow:auto"><table><thead><tr><th>Time (UTC)</th><th>Destination</th><th>Type</th><th>Decision</th><th>PID</th><th>Agent</th><th>Source</th><th id="actions" hidden>Session</th></tr></thead><tbody id="rows"></tbody></table></div>
 <footer><div id="range"></div><div><button id="prev">Previous</button> <button id="next">Next</button></div></footer></div>
 <p style="margin-top:18px">TCP peers are observed by IP. Only proxy requests can be blocked.</p></main>
 <script>
 const el=id=>document.getElementById(id)
 const key=location.hash.slice(1)
 let offset=0, paused=false, version=0, timer
+let edits=[]
+function button(label,fn){
+  const b=document.createElement('button')
+  b.textContent=label
+  b.onclick=fn
+  return b
+}
+function bars(id,values,max){
+  const root=el(id)
+  root.replaceChildren()
+  if(!values.length)root.textContent='No matching events'
+  for(const [name,count] of values){
+    const div=document.createElement('div')
+    div.className='stat'
+    const label=document.createElement('span'), n=document.createElement('span'), bar=document.createElement('meter')
+    label.textContent=name
+    label.title=name
+    n.textContent=count
+    bar.max=max||1
+    bar.value=count
+    bar.setAttribute('aria-label',name)
+    div.append(label,bar,n)
+    root.append(div)
+  }
+}
+async function change(host,action){
+  if(!confirm('Apply '+action+' to '+host+' on all ports for this session?'))return
+  try{
+    const res=await fetch('/rules',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({host,action})})
+    if(!res.ok)throw Error()
+    el('feedback').textContent=host+' · '+action+' applied to future requests.'
+    el('host').value=''
+    load()
+  }catch{el('feedback').textContent='Rule rejected. Check the exact lowercase hostname, Codex denies and session access.'}
+}
+el('edit').onsubmit=e=>{e.preventDefault();change(el('host').value.trim().toLowerCase(),el('action').value)}
+el('save').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(edits,null,2)],{type:'application/json'}))
+  a.download='ai-watcher-rules.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
 async function load(){
   clearTimeout(timer)
   const current=++version
@@ -33,18 +90,41 @@ async function load(){
     if(current!==version)return
     const history=data.mode==='History'
     el('state').textContent=paused?'Paused':history?'Saved history':'● Live · '+data.mode
+    if(data.label)el('state').textContent+=' · '+data.label
     el('pause').hidden=history
+    el('unique').textContent='Top destinations · '+data.unique+' unique'
+    bars('hosts',data.top,data.matches)
+    bars('types',Object.entries(data.protocols),data.matches)
+    if(data.rules){
+      edits=data.rules
+      el('manage').hidden=el('actions').hidden=false
+      el('summary').textContent='Manage session rules ('+edits.length+')'
+      el('edits').replaceChildren()
+      for(const rule of edits){
+        const div=document.createElement('div')
+        div.append(rule.host+' · '+rule.action,button('Reset',()=>change(rule.host,'reset')))
+        el('edits').append(div)
+      }
+    }
     el('note').textContent=data.retained+' of '+data.total+' events available · Totals follow your filters'+(data.skipped?' · '+data.skipped+' invalid records skipped':'')
     for(const id of ['matches','blocked','warnings'])el(id).textContent=data[id].toLocaleString()
     el('rows').replaceChildren()
     for(const row of data.items){
       const tr=el('rows').insertRow()
       const host=row.host.includes(':')?'['+row.host+']':row.host
-      for(const text of [new Date(row.time).toISOString().slice(0,19).replace('T',' '),host+':'+row.port,row.type,row.decision,row.pid||'—',row.session]){
+      for(const text of [new Date(row.time).toISOString().slice(0,19).replace('T',' '),host+':'+row.port,row.type,row.decision,row.pid||'—',row.agent||'—',row.session]){
         const span=document.createElement('span')
         span.textContent=text
         if(text===row.decision)span.className='tag '+text
         tr.insertCell().append(span)
+      }
+      if(data.rules){
+        const cell=tr.insertCell()
+        if(row.type!=='TCP'){
+          const allowed=edits.find(e=>e.host===row.host)?.action==='allow'
+          const restrict=allowed||row.decision==='Approved'
+          cell.append(button(restrict?'Restrict':'Approve',()=>change(row.host,restrict?'restrict':'allow')))
+        }
       }
     }
     el('range').textContent=data.matches?(offset+1)+'–'+(offset+data.items.length)+' of '+data.matches:'No matching events'

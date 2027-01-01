@@ -292,3 +292,41 @@ test('agent identification uses the launch executable, never prompt text',()=>{
   assert.deepEqual(autoSource('Claude Code',{},'home'),['--claude',join('home','.claude','settings.json')])
   assert.throws(()=>autoSource('Other command'))
 })
+
+import { managedPolicy } from './policy.mjs'
+
+test('session rules are exact, exportable and reversible with Codex deny precedence',()=>{
+  const base=policy('--codex','[experimental_network.domains]\n"*.private.example"="deny"\n"ok.example"="allow"')
+  const rules=managedPolicy(base)
+  for(const host of ['a.private.example','*.example','https://example','other:80'])
+    assert.throws(()=>rules.update({host,action:'allow'}))
+  rules.update({host:'ok.example',action:'restrict'})
+  assert.equal(rules.approved('ok.example'),false)
+  rules.update({host:'ok.example',action:'reset'})
+  assert.equal(rules.approved('ok.example'),true)
+  rules.update({host:'other.example',action:'allow'})
+  const reloaded=managedPolicy(base,rules.list())
+  assert.ok(reloaded.approved('other.example') && !reloaded.approved('a.other.example'))
+})
+
+test('management requires opt-in, exact origin and bearer token, analytics respect search',async t=>{
+  const rules=managedPolicy(()=>false)
+  for(const manage of [false,true]){
+    const panel=await dashboard([],true,manage ? rules : null)
+    t.after(()=>panel.close())
+    const [url,key]=panel.url.split('#')
+    const headers={Authorization:'Bearer '+key,Origin:new URL(url).origin,'Content-Type':'application/json'}
+    const post=async extra=>(await fetch(url+'rules',{method:'POST',headers:{...headers,...extra},
+      body:JSON.stringify({host:'api.example',action:'allow'})})).status
+    assert.equal(await post({Origin:'https://other.example'}),403)
+    assert.equal(await post({Authorization:'Bearer wrong'}),403)
+    assert.equal(await post({}),manage?204:403)
+    assert.equal(rules.approved('api.example'),manage)
+    for(const host of ['api.example','api.example','other.example'])
+      panel.add({host,type:'HTTP',port:80,time:new Date().toISOString(),approved:true})
+    const result=await (await fetch(url+'events?q=api',{headers})).json()
+    assert.deepEqual(result.top,[['api.example',2]])
+    assert.equal(result.protocols.HTTP,2)
+    assert.equal(result.unique,1)
+  }
+})
