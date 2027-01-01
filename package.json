@@ -1,6 +1,6 @@
 {
   "name": "ai-watcher",
-  "version": "0.5.1",
+  "version": "0.6.0-beta.1",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -12,9 +12,11 @@
   },
   "scripts": {
     "test": "node --test",
-    "check:native": "node scripts/check-native.mjs"
+    "check:native": "node scripts/check-native.mjs",
+    "demo": "node watch.mjs --history examples/demo.ndjson"
   },
   "dependencies": {
     "smol-toml": "1.9.1"
-  }
+  },
+  "description": "Local monitoring and approval of AI agent proxy requests"
 }

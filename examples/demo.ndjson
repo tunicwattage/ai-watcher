@@ -1,0 +1,120 @@
+{"time":"2026-05-01T14:00:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:00:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:01:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:01:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:01:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:02:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:02:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:02:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:02:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:02:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:02:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:02:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:03:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:03:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:03:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:03:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:04:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:04:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:04:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:05:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:05:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:05:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:05:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:05:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:05:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:06:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:06:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:06:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:06:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:06:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:06:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:06:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:07:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:07:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:07:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:07:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:07:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:07:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:07:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:07:07Z","host":"outside.example","type":"CONNECT","port":443,"approved":false,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:07:08Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:07:09Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:09:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:10:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:10:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:10:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:10:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:10:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:11:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:11:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:11:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:12:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:12:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:13:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:13:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:13:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:13:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:13:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:13:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:14:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:14:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:14:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:14:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:14:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:14:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:14:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:14:07Z","host":"outside.example","type":"CONNECT","port":443,"approved":false,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:14:08Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:15:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:15:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:15:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:15:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:15:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:15:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:15:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:15:07Z","host":"outside.example","type":"CONNECT","port":443,"approved":false,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:16:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:16:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:16:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:16:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:16:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:16:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:16:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:16:07Z","host":"outside.example","type":"CONNECT","port":443,"approved":false,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:16:08Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:16:09Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:16:10Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:16:11Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:17:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:17:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:17:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:17:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:17:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:17:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:17:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:18:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:18:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:18:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:18:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:18:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:19:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:19:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:19:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:19:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:20:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:21:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:21:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:21:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:21:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:21:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:22:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:22:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:22:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:22:03Z","host":"updates.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:22:04Z","host":"assets.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:22:05Z","host":"other.example","type":"HTTP","port":80,"approved":false,"blocked":true,"agent":"Codex"}
+{"time":"2026-05-01T14:22:06Z","host":"192.0.2.18","type":"TCP","port":443,"approved":false,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:23:00Z","host":"api.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}
+{"time":"2026-05-01T14:23:01Z","host":"docs.example.org","type":"HTTP","port":80,"approved":true,"blocked":false,"agent":"Codex"}
+{"time":"2026-05-01T14:23:02Z","host":"registry.example.org","type":"CONNECT","port":443,"approved":true,"blocked":false,"agent":"Claude Code"}

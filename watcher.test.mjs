@@ -523,3 +523,15 @@ test('local proxy credentials gate both protocols before approvals and never rea
   assert.ok(!JSON.stringify(events).includes('unique'))
   assert.ok(routes({HTTP_PROXY:'http://user:password@proxy.example'}).credentialed)
 })
+
+test('source beta demo has a stable, read-only synthetic history',async t=>{
+  const panel=await dashboard(['examples/demo.ndjson'])
+  t.after(()=>panel.close())
+  const [url,key]=panel.url.split('#')
+  const result=await (await fetch(url+'events?filter=Blocked',{headers:{Authorization:'Bearer '+key}})).json()
+  assert.equal(result.mode,'History')
+  assert.equal(result.total,120)
+  assert.equal(result.matches,10)
+  assert.equal(result.skipped,0)
+  assert.equal(result.rules,undefined)
+})

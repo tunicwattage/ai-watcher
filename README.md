@@ -1,20 +1,52 @@
 # AI Watcher
 
-Get a terminal warning when a command requests a destination outside your approved domains. AI Watcher runs a temporary local HTTP proxy and launches the agent with proxy settings. Traffic continues by default. Opt into proxy blocking with `--block`.
+**Source beta · v0.6.0-beta.1 · Apache-2.0**
 
-**Early MVP.** Proxy monitoring is on by default. Add --tcp for sampled IP visibility. Silence cannot establish that an agent stayed in scope. A warning records an attempt, even if DNS, TLS or the connection fails.
+See which domains an AI coding agent requests. Compare them with a text allowlist, Claude Code settings or Codex managed rules. Get a warning, block the request or decide before the proxy forwards it. The dashboard runs locally and HTTPS stays encrypted.
 
-[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Release checklist](RELEASE.md) · [Pre-publication review](docs/preflight.md) · [Apache-2.0](LICENSE)
+**Coverage matters.** An agent can ignore proxy settings. Direct TCP sampling is observational. AI Watcher cannot guarantee that an agent stayed in scope. Use a trusted single-user machine and keep your existing network controls.
 
-## Start with the standalone build
+[Security](SECURITY.md) · [Beta notes](docs/launch.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
-The development installers bundle a private Node runtime. No separate Node.js installation is needed to run AI Watcher. The agent itself may have additional requirements. Use the installed launcher below or substitute `node watch.mjs` from a source checkout. On Windows run the installed ai-watcher.cmd using its full path. See the [installation guide](installers/README.md).
+## Try the source beta
+
+Use Node.js 22 or newer and npm. Node 24.5+ is recommended for agents that rely on Node's environment proxy support. This beta ships source only. There is no production installer or npm release.
+
+Download and extract the source, or clone the repository. From its root run the following commands.
 
 ```sh
-ai-watcher --ask --notify --allow domains.txt -- codex
-ai-watcher --device --dashboard --allow addresses.txt
-ai-watcher --risk risk.example.json --history run.jsonl
+npm ci --ignore-scripts
+npm test
+npm run demo
 ```
+
+Open the **private dashboard link** printed in your terminal. The demo loads 120 synthetic events, requires no agent or API key and sends no requests to the example destinations. Select **Blocked** to see ten refused proxy attempts. Press Ctrl+C to stop. Never post a dashboard link or terminal dump in an issue.
+
+![Synthetic traffic in the local dashboard](docs/history.png)
+
+## Monitor your first command
+
+Create a private `domains.local.txt` with your approved hosts, one per line. Replace the example names with the services your agent needs.
+
+```text
+api.example.org
+*.docs.example.org
+```
+
+Start in monitoring mode. Substitute your installed agent executable for `codex`.
+
+```sh
+node watch.mjs --dashboard --allow domains.local.txt -- codex
+```
+
+Once you have checked the agent's proxy support, try interactive approval or blocking. Use one mode per run.
+
+```sh
+node watch.mjs --ask --allow domains.local.txt -- codex
+node watch.mjs --block --allow domains.local.txt -- claude
+```
+
+Linux has the strongest test coverage. Windows x64 has Wine compatibility testing. Mac checks cover package layout and simulated launcher selection. Native Windows and macOS feedback is particularly welcome.
 
 ## Approval before forwarding
 
@@ -54,8 +86,6 @@ node watch.mjs --tray --manage --profile work.profile.json -- codex
 
 ## Traffic history and risk summary
 
-![Synthetic history showing traffic by minute and exception counts](docs/history.png)
-
 Open retained files with `node watch.mjs --history first.jsonl second.jsonl`. Filter by agent, search term and decision. Bars group events by UTC interval and preserve gaps. Focus a bar for its counts. Older records without an agent label appear under All agents.
 
 The summary highlights unapproved attempts that the proxy did not block, followed by unlisted TCP observations and blocked attempts. It identifies the host with the most unblocked warnings. These counts describe observations. They cannot prove a successful connection, a breach or the absence of activity outside the watcher.
@@ -81,9 +111,9 @@ See the [security review](SECURITY.md) before enabling management or distributin
 
 ## Live dashboard and audit history
 
-[Installer guide](installers/README.md) · [Validation status](ARCHITECTURE.md)
+[Validation status](ARCHITECTURE.md)
 
-After installing dependencies with `npm ci`, run a command from the checkout. Replace the policy and agent with your own.
+After installing dependencies with `npm ci --ignore-scripts`, run a command from the checkout. Replace the policy and agent with your own.
 
 ```sh
 node watch.mjs --dashboard --audit run.jsonl --rotate-mb 10 --keep 5 --allow example.txt -- codex
@@ -104,12 +134,12 @@ node watch.mjs --history run.jsonl
 node watch.mjs --history run.jsonl.000001.jsonl run.jsonl.000002.jsonl
 ```
 
-## Try it
+## Verify proxy forwarding
 
 Use Node.js 22 or newer (24.5+ recommended for Node clients with environment proxy support). Run npm ci once to install the TOML parser. Run from the checkout.
 
 ```sh
-npm ci
+npm ci --ignore-scripts
 node --test
 node watch.mjs --allow example.txt -- curl --max-time 3 http://127.0.0.1:1/
 ```

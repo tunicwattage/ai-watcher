@@ -1,4 +1,4 @@
-# Security notes through 0.5.1
+# Security notes for the source beta
 
 This is a maintainer review of the watcher, dashboard, policy readers, logging and build scripts. It is not an independent audit. Use on a trusted, single-user computer with trusted policies, system utilities and installation directories.
 
@@ -23,6 +23,6 @@ Bundled runtimes must be updated by rebuilding. Verify archive pins against offi
 2. An agent can ignore proxy settings. Approved tunnels, remote browsing, DNS changes and short-lived direct traffic can hide activity. IP samples can include inbound connections. Enforce strict egress with a separately managed sandbox or firewall. A label or PID is not proof of identity.
 3. Same-user agents can potentially access terminal output, browser data, policies or log files. A dashboard secret grants the permissions of its session. Avoid --manage with untrusted agents or shared terminals. Keep history and exported rules in a private directory. Logs are neither encrypted nor tamper-evident.
 4. Local traffic can consume CPU, sockets and disk. Rotation is opt-in. Dashboard searches scan retained events. Test load, file permissions and disk limits for the intended deployment.
-5. Native Windows and macOS validation, publisher signing and macOS notarization remain release gates. Check uninstall behavior, helper permissions, packaged dependencies and signing timestamps on each target.
+5. Native Windows and macOS validation, publisher signing and macOS notarization remain binary release gates. Check uninstall behavior, helper permissions, packaged dependencies and signing timestamps on each target.
 
-Report suspected issues privately to the repository owner. Omit secrets, private links, credentials, prompts and raw logs.
+Use GitHub’s private “Report a vulnerability” option if available. Otherwise request a private contact from the owner without posting vulnerability details. Omit secrets, private links, credentials, prompts and raw logs.

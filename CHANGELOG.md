@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0-beta.1 — source beta
+
+* Try the local dashboard with `npm run demo` using synthetic history without connecting an agent.
+* Added a source quickstart, demo regression test and [beta notes](docs/launch.md). Production installers remain deferred.
+
 ## 0.5.1 — pre-release
 
 * Local proxy authentication is now required for approval mode and credentialed parent proxies. Other sessions can opt in with --proxy-auth. Clients lacking proxy URL credential support may receive 407.
