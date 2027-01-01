@@ -24,6 +24,10 @@ Open the **private dashboard link** printed in your terminal. The demo loads 120
 
 ![Synthetic traffic in the local dashboard](docs/history.png)
 
+## Monitor after closing the terminal
+
+On `main`, [background monitoring and scheduled reports](docs/background.md) use systemd user jobs, macOS LaunchAgents or Windows Task Scheduler. Preview with `node background.mjs plan --allow peers.local.txt`. Installation is opt-in. It samples recognized agents’ TCP peers and saves local digests. Proxy enforcement still requires launching through the watcher.
+
 ## Review traffic in the terminal
 
 These features require the [main branch](https://github.com/tunicwattage/ai-watcher/tree/main) after v0.6.0-beta.1. Run commands from the source folder after `npm ci --ignore-scripts`.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Added opt-in user login monitoring and daily or Monday report jobs with preview, status and removal commands. Native desktop validation is pending.
+
 * Added repeating daily and weekly terminal digests, saved storage and expiration limits, and paged `--since-last-review` reports.
 
 * Added an opt-in rolling journal (4 MiB by default) across launches and terminal review of journals and audit files with time, alert and agent filters plus JSON output.
