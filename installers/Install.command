@@ -1,11 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)'; then
-  echo 'Install Node.js 22 or newer before installing AI Watcher.'
-  exit 1
-fi
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64|Darwin-x86_64) ;;
+  *) echo 'Requires macOS on Apple silicon or Intel.' >&2; exit 1 ;;
+esac
 base="$HOME/.local"
 app="$base/lib/ai-watcher"
 launcher="$base/bin/ai-watcher"
@@ -15,7 +14,7 @@ if [ -e "$launcher" ] || [ -L "$launcher" ] || [ -e "$app" ] || [ -L "$app" ]; t
   exit 1
 fi
 cp -R payload "$app"
-chmod 755 "$app/watch.mjs"
-ln -s ../lib/ai-watcher/watch.mjs "$launcher"
+cp launcher.sh "$launcher"
+chmod 755 "$app/node-darwin-arm64" "$app/node-darwin-x64" "$launcher"
 "$launcher" --help
 echo "Installed at $launcher. Add $base/bin to your shell PATH."
