@@ -11,13 +11,15 @@ These unsigned packages include the CLI, dashboard, dependency and licenses. Ins
 
 ## Install and remove
 
-* Debian or Ubuntu with a packaged nodejs 22+ dependency can use `sudo apt install ./dist/ai-watcher-0.3.0.deb`. Run `ai-watcher --help`. Remove with `sudo apt remove ai-watcher`.
+* Debian or Ubuntu with a packaged nodejs 22+ dependency can use `sudo apt install ./dist/ai-watcher-0.4.0.deb`. Run `ai-watcher --help`. Remove with `sudo apt remove ai-watcher`.
 * Windows users can run the setup executable as their normal account. In PowerShell use `& "$env:LOCALAPPDATA\Programs\AI Watcher\ai-watcher.cmd" --help`. Remove through Installed Apps. The installer leaves PATH unchanged.
 * macOS users can extract the ZIP and run Install.command alongside its payload. This installs into ~/.local/lib/ai-watcher and links ~/.local/bin/ai-watcher. Add ~/.local/bin to PATH if needed. Remove the link and that application folder to uninstall. The separate pkgbuild target instead installs under /usr/local/bin and /usr/local/lib/ai-watcher. Remove the launcher and that application folder to uninstall the system copy.
 
 Review source and follow your organization's signing requirements. SmartScreen or Gatekeeper may prevent unsigned packages from running. No signing, notarization or automatic updates are included. Keep audit logs outside installation folders.
 
 ## Native acceptance checks
+
+Run `npm run check:native -- --desktop PATH_TO_INSTALLED_WATCH_MJS` from the checkout on each target OS. The last argument is optional and defaults to the checkout. Use the installed path for release qualification. The interactive command requires a graphical desktop and records success only after operator confirmation. Run the additional checks below before publishing.
 
 1. Run the installed launcher with --help. From the checkout, run `node scripts/check-install.mjs PATH_TO_INSTALLED_WATCH_MJS`. Use the watch.mjs file inside the application folder, e.g. /usr/lib/ai-watcher/watch.mjs on Debian. The test exercises Codex TOML, dashboard startup, blocked CONNECT and audit output from an isolated working directory.
 2. Run `node scripts/check-notification.mjs` and confirm one banner. Run `node scripts/check-tcp.mjs` and verify one descendant event. These two checks exercise checkout code.

@@ -1,4 +1,4 @@
-# Security review for 0.3.0
+# Security notes through 0.4.0
 
 This is a maintainer review of the watcher, dashboard, policy readers, logging and build scripts. It is not an independent audit. Use on a trusted, single-user computer with trusted policies, system utilities and installation directories.
 
@@ -6,7 +6,7 @@ This is a maintainer review of the watcher, dashboard, policy readers, logging a
 
 * The listener uses IPv4 loopback. Proxy decisions occur before forwarding. Tests cover HTTP and CONNECT denial without routing, parent rejection without a direct retry, and isolation of upstream credentials from origin headers.
 * The dashboard uses an ephemeral loopback port, random bearer secret, Host checks, same-origin checks for edits, and a script hash in Content Security Policy. Read-only and history sessions refuse writes. The UI inserts event values as text. Open the dashboard only in a trusted browser. Keep the private link out of shared terminal logs, screenshots and support bundles.
-* The owner must explicitly select --manage. Confirmations affect future requests across all ports for one hostname. Session overrides cannot supersede explicit imported Codex denies. The watcher never rewrites tool configuration. Exported JSON is sensitive and must be reviewed before reuse, especially across different base policies.
+* The owner must explicitly select --manage. With --profile this grants persistent editing capability to holders of the dashboard token. Protect local profiles, their parent directories, dashboard links and exported files. The tray helper receives the private URL in its environment and hands it to your default browser. Do not enable it on shared desktops. Confirmations affect future requests across all ports for one hostname. Session overrides cannot supersede explicit imported Codex denies. The watcher never rewrites tool configuration. Exported JSON is sensitive and must be reviewed before reuse, especially across different base policies.
 * Limits include 512 edits, 1 KiB edit requests, 100,000 retained events, 64 MiB total regular history input and 8,192 characters per history line. A malformed record is skipped. Disk write failures are reported and monitoring continues. A fresh process cannot resume an existing audit file.
 * Linux tests covered the real Codex CLI against a local model fixture, native TCP sampling, a Dunst notification, Chromium approval, retry, export and reset, and packaged CLI checks. npm audit --omit=dev reported no known advisories for the locked dependency at review time. Repeat before releasing.
 * Development signing uses a temporary key and a self-signed test certificate. The private key is removed on normal completion. Development signatures only check consistency against that test key. They do not establish publisher identity. Never add the test certificate to a system trust store.

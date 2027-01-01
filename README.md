@@ -4,6 +4,30 @@ Get a terminal warning when a command requests a destination outside your approv
 
 **Early MVP.** Proxy monitoring is on by default. Add --tcp for sampled IP visibility. Silence cannot establish that an agent stayed in scope. A warning records an attempt, even if DNS, TLS or the connection fails.
 
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Release checklist](RELEASE.md) · [Apache-2.0](LICENSE)
+
+## Profiles and tray
+
+Use Node.js 22+ and run `npm ci --ignore-scripts` once from the checkout. Put profiles and logs in a trusted private directory outside shared projects. For example, with a local domains.txt file, create a Codex profile and then reuse it on the second launch.
+
+```sh
+node watch.mjs --tray --manage --block --profile work.profile.json --allow domains.txt -- codex
+node watch.mjs --tray --manage --profile work.profile.json -- codex
+```
+
+* A new profile requires a recognized launch command and a source policy. Its JSON stores the agent label, absolute base file path and format, blocking default and overrides. The source file is reread at startup. A missing file, agent mismatch or new Codex deny conflicting with a saved approval stops launch. Use a separate profile for each agent and scope.
+* With --manage, dashboard edits persist immediately to the specified profile. Without a profile they remain session-only. Use Reset to remove an override. Reusing a profile never turns its saved blocking setting off. Adding --block to a monitoring profile enables it for that run. Create a new profile to change the saved default. No prompt or command arguments are stored in the profile.
+* Creation never overwrites a file. To reopen, omit the policy argument. Use --rules only to seed a new profile. Edits use a short-lived lock, stale-write check and same-directory replacement. Restart after another session edits the file. If a crash leaves a .lock file, first verify no writer is active. Back up the profile before clearing a stale lock.
+* --tray starts the dashboard and a companion icon for the lifetime of the command. Open the dashboard from the menu. Hiding the icon leaves monitoring active. Windows uses Windows PowerShell and Forms, macOS uses the AW menu bar item via osascript, and Linux requires /usr/bin/python3, PyGObject, GTK 3 and an XEmbed tray. Wayland-only desktops may lack one. Use the terminal link if the helper is unavailable.
+
+## Traffic history and risk summary
+
+![Synthetic history showing traffic by minute and exception counts](docs/history.png)
+
+Open retained files with `node watch.mjs --history first.jsonl second.jsonl`. Filter by agent, search term and decision. Bars group events by UTC interval and preserve gaps. Focus a bar for its counts. Older records without an agent label appear under All agents.
+
+The summary highlights unapproved attempts that the proxy did not block, followed by unlisted TCP observations and blocked attempts. It identifies the host with the most unblocked warnings. These counts describe observations. They cannot prove a successful connection, a breach or the absence of activity outside the watcher.
+
 ## Agent discovery and interactive approvals
 
 Run `node watch.mjs --detect` for a one-time list of recognized running process names and PIDs. The watcher never attaches to existing sessions. It labels launched Codex, Claude Code, Gemini CLI, Aider, OpenCode, Copilot and Cursor Agent commands automatically. Interpreters and renamed executables can be missed. Labels are hints. No prompt text is used.
@@ -17,7 +41,7 @@ node watch.mjs --dashboard --rules ai-watcher-rules.json --allow example.txt -- 
 Use a policy you trust. The sample only approves example.com, so a real agent will likely need additional approvals.
 
 * **Approve or restrict** an exact hostname in the activity table. Confirm the change and retry the blocked action. Existing tunnels remain open. All ports for that hostname are affected. Restriction produces a warning unless --block is enabled.
-* **Manage session rules** lets you enter lowercase ASCII hosts (use punycode for international names), reset an override to the imported policy or export all overrides as JSON. Use --rules with the same base policy next time. The file is a list of changes, not a full policy. Up to 512 exact changes are supported. Explicit Codex deny rules take precedence. Original settings remain untouched.
+* **Manage rules** lets you enter lowercase ASCII hosts (use punycode for international names), reset an override to the imported policy or export all overrides as JSON. Use --rules with the same base policy next time. The file is a list of changes, not a full policy. Up to 512 exact changes are supported. Explicit Codex deny rules take precedence. Original settings remain untouched.
 * **Automatic policy selection** requires --auto. Claude reads settings.json under CLAUDE_CONFIG_DIR or ~/.claude. Codex reads AI_WATCHER_CODEX_REQUIREMENTS if set, otherwise /etc/codex/requirements.toml on Unix or %ProgramData%\OpenAI\Codex\requirements.toml on Windows. Unsupported tools and missing policies stop startup. Specify a file explicitly for other layouts.
 * **Analytics** show the five busiest destinations, unique host count and HTTP, CONNECT and TCP counts. Search and decision filters update totals and bars together. A CONNECT event represents a tunnel attempt. TCP observations may overlap proxy activity.
 

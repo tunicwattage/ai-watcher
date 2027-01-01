@@ -1,6 +1,6 @@
 # Architecture and delivery plan
 
-## Implemented through 0.3.0
+## Implemented through 0.4.0
 
 ```text
 Text, Claude or Codex -> policy.mjs -> exact and wildcard sets
@@ -19,9 +19,16 @@ watch.mjs -> child -> 127.0.0.1 proxy -> compare destination -> forward or 403
 
 The event recorder sends sanitized metadata to independent audit and dashboard outputs. Rotation uses exclusive creation, tracks files from this invocation and checks file identity before retention cleanup. TCP events never trigger blocking. The dashboard serves a static page and a bearer-protected JSON endpoint over loopback. History reads the explicitly supplied files once.
 
-The launcher labels recognized executables and optionally resolves a policy path. A separate --detect command snapshots process names. In --manage mode the dashboard can edit a bounded exact-host override map. Each new request checks the current map, while old rows retain the original decision. A hard Codex deny remains authoritative. State stays in memory until explicitly exported. Analytics aggregate the same filtered event set used for pagination.
+The launcher labels recognized executables and optionally resolves a policy path. A separate --detect command snapshots process names. In --manage mode the dashboard can edit a bounded exact-host override map. Each new request checks the current map, while old rows retain the original decision. A hard Codex deny remains authoritative. State stays in memory unless a profile is selected or changes are exported. Profile writes validate against the current policy, check the prior file under an exclusive lock, replace it atomically and then switch the in-memory rules. Analytics aggregate the same filtered event set used for pagination.
 
 ## Evidence and release gates
+
+### 0.4.0 validation
+
+* Linux x64 with Node 24.22.3 passed 30 tests. Real Codex version commands created and reused a blocking profile. Integration tests persisted an authenticated edit, reloaded it and preserved the historical decision.
+* Chromium filtered synthetic traffic across agents and decisions. The summary uses observations only. Live data covers the retained event window and history covers the files selected.
+* In an isolated Xvfb session, Trayer displayed the GTK icon and right-click menu. The Open dashboard action reached the expected page via a test URL handler. Hiding the icon left the watcher running.
+* Windows Forms and macOS AppKit integrations require native testing. See [release gates](RELEASE.md).
 
 ### 0.3.0 validation
 

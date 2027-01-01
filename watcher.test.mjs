@@ -395,3 +395,25 @@ test('tray launchers use bundled scripts, without private URLs on the command li
     assert.ok(!cmd.join(' ').includes('http:'))
   }
 })
+
+test('authenticated dashboard edit survives profile reopen and history retains original outcome',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'aw-dashboard-profile-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'scope.txt'), path=join(dir,'work.profile.json')
+  writeFileSync(file,'docs.example')
+  const rules=openProfile(path,'Codex',{source:'--allow',file,block:true,rules:[]})
+  const panel=await dashboard([],true,rules,'Codex')
+  t.after(()=>panel.close())
+  panel.add({host:'outside.example',port:443,type:'CONNECT',blocked:true,approved:false,time:new Date().toISOString()})
+  const [url,key]=panel.url.split('#')
+  const headers={Authorization:'Bearer '+key,Origin:new URL(url).origin,'Content-Type':'application/json'}
+  assert.equal((await fetch(url+'rules',{method:'POST',headers,
+    body:JSON.stringify({host:'outside.example',action:'allow'})})).status,204)
+  assert.ok(openProfile(path,'Codex').approved('outside.example'))
+  const result=await (await fetch(url+'events?agent=Codex',{headers})).json()
+  assert.equal(result.profile,'work.profile.json')
+  assert.equal(result.risk.blocked,1)
+  assert.equal(result.items[0].current,true)
+  assert.equal(result.items[0].decision,'Blocked')
+  assert.equal((await (await fetch(url+'events?agent=Other',{headers})).json()).matches,0)
+})
