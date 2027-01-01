@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { policy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
+import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
 const usage = 'Usage: node watch.mjs [--notify] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]'
@@ -15,12 +16,11 @@ async function main(argv) {
   if (!command || separator !== '--' || !['--allow','--claude','--codex'].includes(source))
     throw Error(usage)
   const approved = policy(source, readFileSync(file, 'utf8'))
-  if (Object.entries(process.env).some(([k,v]) => v && /^(http|https|all)_proxy$/i.test(k)))
-    throw Error('Existing upstream proxy detected. Proxy chaining is unsupported.')
+  const route = routes(process.env)
   const server = createWatcher(approved, event => {
     console.error('[ai-watcher] UNAPPROVED', JSON.stringify(event))
     desktop?.(event)
-  })
+  }, route)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {

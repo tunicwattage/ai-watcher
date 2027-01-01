@@ -1,3 +1,4 @@
+import { connectParent } from './upstream.mjs'
 import http from 'node:http'
 import net from 'node:net'
 import { normalize } from './policy.mjs'
@@ -10,7 +11,7 @@ function headers(input) {
   return result
 }
 
-export function createWatcher(approved, alert) {
+export function createWatcher(approved, alert, route = () => null, audit = () => {}) {
   function destination(target, tunnel) {
     if (tunnel && !/^(?:\[[\da-f:.]+\]|[^:/@?#\\\s]+):\d+$/i.test(target))
       throw Error('Invalid authority')
@@ -20,8 +21,10 @@ export function createWatcher(approved, alert) {
     const host = normalize(url.hostname.replace(/^\[|\]$/g, ''))
     const port = Number(url.port || 80)
     if (!port) throw Error('Invalid port')
-    if (!approved(host)) alert({ time: new Date().toISOString(), host, port,
-      type: tunnel ? 'CONNECT' : 'HTTP' })
+    const event = { time: new Date().toISOString(), host, port,
+      type: tunnel ? 'CONNECT' : 'HTTP', approved: approved(host) }
+    audit(event)
+    if (!event.approved) alert(event)
     return {host, port, url}
   }
 
@@ -30,9 +33,11 @@ export function createWatcher(approved, alert) {
     try { dest = destination(req.url, false) }
     catch { res.writeHead(400).end(); return }
     const {host, port, url} = dest
-    const upstream = http.request({
-      hostname: host, port, method: req.method, path: url.pathname + url.search,
-      headers: {...headers(req.headers), host: url.host}, agent: false
+    const parent = route(host, port, false)
+    const upstream = (parent?.transport ?? http).request({
+      hostname: parent?.hostname ?? host, port: parent?.port ?? port,
+      method: req.method, path: parent ? url.href : url.pathname + url.search,
+      headers: {...headers(req.headers), ...parent?.headers, host: url.host}, agent: false
     }, reply => {
       res.writeHead(reply.statusCode, headers(reply.headers))
       reply.on('error', () => res.destroy())
@@ -52,20 +57,29 @@ export function createWatcher(approved, alert) {
     client.on('error', () => client.destroy())
     try { dest = destination(req.url, true) }
     catch { client.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return }
-    const remote = net.connect({host: dest.host, port: dest.port})
-    let connected = false
-    remote.setTimeout(30000, () => remote.destroy(Error('Timeout')))
-    remote.on('connect', () => {
-      connected = true
-      remote.setTimeout(0)
+    const {host, port} = dest
+    const parent = route(host, port, true)
+    const fail = () => client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')
+    function ready(remote, initial) {
+      remote.on('error', () => client.destroy())
+      client.on('close', () => remote.destroy())
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+      if (initial?.length) client.write(initial)
       if (head.length) remote.write(head)
       client.pipe(remote).pipe(client)
-    })
+    }
+    if (parent) {
+      const authority = (host.includes(':') ? '['+host+']' : host) + ':' + port
+      return connectParent(parent, authority, client, ready, fail)
+    }
+    const remote = net.connect({host, port})
     client.on('close', () => remote.destroy())
-    remote.on('error', () => {
-      if (!connected) client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')
-      else client.destroy()
+    remote.once('error', fail)
+    remote.setTimeout(30000, () => remote.destroy(Error('Timeout')))
+    remote.on('connect', () => {
+      remote.off('error', fail)
+      remote.setTimeout(0)
+      ready(remote)
     })
   })
   const sockets = new Set()

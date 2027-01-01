@@ -75,14 +75,14 @@ test('wrapper reports a CONNECT attempt and preserves exit status', async () => 
   assert.equal(status,17,output)
   assert.match(output,/UNAPPROVED .*"host":"127.0.0.1".*"type":"CONNECT"/)
 })
-test('refuses to replace an upstream proxy', async () => {
+test('refuses unsupported upstream settings', async () => {
   const child = spawn(process.execPath,['watch.mjs','--allow','example.txt','--',process.execPath,'-v'],
-    {env:{...process.env, HTTP_PROXY:'http://localhost:9876'}})
+    {env:{...process.env, HTTP_PROXY:'socks://localhost:9876', http_proxy:''}})
   let output = ''
   child.stderr.on('data', data => output += data)
   const [status] = await once(child,'close')
   assert.equal(status,1)
-  assert.match(output,/upstream proxy/)
+  assert.match(output,/upstream proxy/i)
 })
 
 test('Codex managed domains include apex for ** and deny overrides allow', () => {
@@ -132,4 +132,49 @@ test('missing desktop helper warns once and stops launching helpers', () => {
   for (const host of ['a.example','b.example']) send({host,port:80})
   assert.equal(runs,1)
   assert.equal(warnings,1)
+})
+
+import { routes } from './upstream.mjs'
+
+test('proxy selection, exclusions and secret-safe errors', () => {
+  const route = routes({HTTP_PROXY:'http://a',HTTPS_PROXY:'https://b',NO_PROXY:'.local.test,::1,site:80'})
+  assert.equal(route('other',80,false).hostname,'a')
+  assert.equal(route('other',443,true).hostname,'b')
+  for (const host of ['site','a.local.test','::1']) assert.equal(route(host,80,false),null)
+  assert.throws(() => routes({HTTP_PROXY:'socks://secret@host'}), e => !e.message.includes('secret'))
+})
+
+test('parent receives absolute HTTP and CONNECT with isolated auth, 407 never goes direct', async t => {
+  let hits = 0
+  const origin = await listen(t,net.createServer(s => { hits++; s.destroy() }))
+  const parent = http.createServer((req,res) => {
+    assert.equal(req.url,'http://test.invalid/foo')
+    assert.equal(req.headers['proxy-authorization'],'Basic dTpw')
+    res.end('ok')
+  })
+  parent.on('connect',(req,s) => {
+    assert.equal(req.headers['proxy-authorization'],'Basic dTpw')
+    if (req.url === 'test.invalid:443') {
+      s.write('HTTP/1.1 200 OK\r\n\r\n')
+      s.pipe(s)
+    } else s.end('HTTP/1.1 407 Rejected\r\n\r\n')
+  })
+  const via = await listen(t,parent)
+  const port = await listen(t,createWatcher(() => true,()=>{},routes({ALL_PROXY:'http://u:p@127.0.0.1:'+via})))
+  const opts = {host:'127.0.0.1',port,headers:{'proxy-authorization':'wrong'}}
+  const [reply] = await once(http.get({...opts,path:'http://test.invalid/foo'}),'response')
+  reply.resume()
+  assert.equal(reply.statusCode,200)
+  for (const [path,status] of [['test.invalid:443',200],['127.0.0.1:'+origin,502]]) {
+    const req = http.request({...opts,method:'CONNECT',path})
+    req.end()
+    const [res,s] = await once(req,'connect')
+    assert.equal(res.statusCode,status)
+    if (status === 200) {
+      s.write('ping')
+      assert.equal((await once(s,'data'))[0].toString(),'ping')
+    }
+    s.destroy()
+  }
+  assert.equal(hits,0)
 })
