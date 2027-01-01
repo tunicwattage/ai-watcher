@@ -5,22 +5,31 @@ import { once } from 'node:events'
 import { policy } from './policy.mjs'
 import { createWatcher } from './proxy.mjs'
 
+import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--notify] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]'
+const usage = 'Usage: node watch.mjs [--notify] [--audit new.jsonl] (--allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]'
 async function main(argv) {
-  const desktop = argv[0] === '--notify' ? notifier() : null
-  const [source, file, separator, command, ...args] = desktop ? argv.slice(1) : argv
+  let desktop, path
+  while (argv[0] === '--notify' || argv[0] === '--audit') {
+    if (argv.shift() === '--notify') desktop = notifier()
+    else {
+      path = argv.shift()
+      if (!path || path.startsWith('--')) throw Error(usage)
+    }
+  }
+  const [source, file, separator, command, ...args] = argv
   if (source === '--help') return console.log(usage)
   if (!command || separator !== '--' || !['--allow','--claude','--codex'].includes(source))
     throw Error(usage)
   const approved = policy(source, readFileSync(file, 'utf8'))
   const route = routes(process.env)
+  const audit = auditFile(path)
   const server = createWatcher(approved, event => {
     console.error('[ai-watcher] UNAPPROVED', JSON.stringify(event))
     desktop?.(event)
-  }, route)
+  }, route, audit.write)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {
@@ -39,6 +48,7 @@ async function main(argv) {
     process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 1)
   } finally {
     server.stop()
+    audit.close()
   }
 }
 main(process.argv.slice(2)).catch(error => {

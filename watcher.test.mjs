@@ -178,3 +178,21 @@ test('parent receives absolute HTTP and CONNECT with isolated auth, 407 never go
   }
   assert.equal(hits,0)
 })
+
+import { auditFile } from './audit.mjs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+test('new private audit file contains only scoped metadata for both decisions', t => {
+  const dir = mkdtempSync(join(tmpdir(),'aw-test-'))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  const path = join(dir,'events.jsonl')
+  const audit = auditFile(path)
+  for (const approved of [true,false]) audit.write({approved,host:'test.example',url:'/secret',password:'secret'})
+  audit.close()
+  assert.throws(() => auditFile(path),{code:'EEXIST'})
+  if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o077,0)
+  assert.deepEqual(readFileSync(path,'utf8').trim().split('\n').map(line => JSON.parse(line)),
+    [true,false].map(approved => ({approved,host:'test.example'})))
+})
