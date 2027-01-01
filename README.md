@@ -1,8 +1,33 @@
 # AI Watcher
 
-Get a terminal warning when a command requests a destination outside your approved domains. AI Watcher runs a temporary local HTTP proxy and launches the agent with proxy settings. Traffic continues after a warning.
+Get a terminal warning when a command requests a destination outside your approved domains. AI Watcher runs a temporary local HTTP proxy and launches the agent with proxy settings. Traffic continues by default. Opt into proxy blocking with `--block`.
 
 **Early MVP.** Proxy monitoring is on by default. Add --tcp for sampled IP visibility. Silence cannot establish that an agent stayed in scope. A warning records an attempt, even if DNS, TLS or the connection fails.
+
+## Live dashboard and audit history
+
+[Installer guide](installers/README.md) · [Validation status](ARCHITECTURE.md)
+
+After installing dependencies with `npm ci`, run a command from the checkout. Replace the policy and agent with your own.
+
+```sh
+node watch.mjs --dashboard --audit run.jsonl --rotate-mb 10 --keep 5 --allow example.txt -- codex
+```
+
+Open the private URL printed to stderr on the same machine. The link contains a random read token. Keep it out of shared logs and screenshots. The read-only server binds to 127.0.0.1 and stops with the child. It refreshes every two seconds and retains the most recent 100,000 events in memory. Pause stops automatic refresh while collection continues.
+
+![Live dashboard with a blocked test request](docs/dashboard.png)
+
+**Blocking.** Add `--block` before the policy to return HTTP 403 for unapproved HTTP and CONNECT attempts before any upstream connection. An empty allowlist blocks all valid proxy requests. Start in monitoring mode to identify required services. Clients can ignore proxy settings. Direct TCP peers are observations only. An approved tunnel can still carry traffic to a different destination.
+
+**Rotation.** The example starts a new file before exceeding 10 MiB, keeping the newest five segments including the active one. The first file is run.jsonl, followed by run.jsonl.000001.jsonl and so on. The original file may be deleted once the limit is reached. Omit --keep to retain all segments. Existing paths are never overwritten. Use a new path per launch. Retention applies only to files created in that run.
+
+**History.** Supply one or more retained files explicitly. Search by hostname, IP, UTC date, port, PID or filename and filter by decision. Counts reflect matching events. Each page shows up to 50 rows. History accepts up to 100,000 valid records per invocation, reports skipped malformed records and runs until Ctrl+C.
+
+```sh
+node watch.mjs --history run.jsonl
+node watch.mjs --history run.jsonl.000001.jsonl run.jsonl.000002.jsonl
+```
 
 ## Try it
 
@@ -48,7 +73,7 @@ All three flags are optional and precede the policy. Use a fresh audit path each
 
 NO_PROXY supports comma or space separated exact hosts, IPs, host:port, leading dot or star-dot suffixes (including the apex), and a standalone star for all. Exclusions go direct **through the watcher**. CIDRs and suffixes with ports are unsupported. Review your environment before launching. A failed parent never triggers a direct retry.
 
-**Audit files** contain one JSON object per observed request or new sampled TCP peer, including approved destinations. Fields are UTC time, type, host, port, approved and, for TCP, PID. Request paths, headers, credentials and bodies are excluded. Hostnames and IPs may still be sensitive. The watcher creates a new file with mode 0600 on Unix. Use a private folder with restricted ACLs on Windows. Existing paths fail startup. A write error disables file logging with a warning. Files have no automatic rotation or deletion. Keep them outside shared checkouts and delete them when no longer needed. Agents running as the same user could modify them.
+**Audit files** contain one JSON object per observed request or new sampled TCP peer, including approved destinations. Fields are UTC time, type, host, port, approved, blocked for proxy events and PID for TCP. Request paths, headers, credentials and bodies are excluded. Hostnames and IPs may still be sensitive. The watcher creates a new file with mode 0600 on Unix. Use a private folder with restricted ACLs on Windows. Existing paths fail startup. A write error disables file logging with a warning. Rotation and retention are opt-in. Keep them outside shared checkouts and delete them when no longer needed. Agents running as the same user could modify them.
 
 **TCP sampling** uses Linux ps and ss (iproute2), macOS ps and lsof, or Windows PowerShell with Get-CimInstance and Get-NetTCPConnection. Roughly one second after each scan, the watcher samples again. It filters established sockets to the launched PID and currently visible descendants and excludes the watcher listener. A PID, IP and port tuple is reported once until it disappears from a snapshot. An unavailable helper produces a warning and stops sampling.
 
@@ -59,7 +84,7 @@ An unlisted TCP peer means its literal IP was absent from the policy. A hostname
 * Warnings go to stderr with UTC time, host, port and HTTP or CONNECT. No telemetry. File logging is opt-in. Redirected stderr also contains the agent's own output. Protect it accordingly.
 * HTTPS passes through as an opaque tunnel. Plain HTTP passes through in cleartext. The watcher does not install a CA. A tunnel can carry other traffic, and remote browsing services can fetch sites the local machine never contacts.
 * The child gets fresh HTTP and HTTPS proxy variables, NODE_USE_ENV_PROXY=1 and no NO_PROXY exemptions. The watcher applies upstream routing itself. Keep required network controls in place.
-* Use on a trusted single-user machine. Other local clients can connect to the temporary unauthenticated listener. Alerts cannot prove which process sent a request. The watcher can reach local services. It provides no sandbox or enforcement.
+* Use on a trusted single-user machine. Other local clients can connect to the temporary unauthenticated listener. Alerts cannot prove which process sent a request. The watcher can reach local services. Proxy blocking alone cannot sandbox an agent.
 * Direct sockets, DNS, QUIC, proxy-ignoring SDKs and detached agents can escape observation. HTTP upgrades are unsupported.
 
 See [architecture, validation and roadmap](ARCHITECTURE.md). Licensed under [Apache 2.0](LICENSE) for permissive reuse with an explicit patent grant.

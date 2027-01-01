@@ -1,11 +1,11 @@
 # Architecture and delivery plan
 
-## Implemented in 0.1.0
+## Implemented through 0.2.0
 
 ```text
 Text, Claude or Codex -> policy.mjs -> exact and wildcard sets
                                            |
-watch.mjs -> child -> 127.0.0.1 proxy -> compare destination -> forward
+watch.mjs -> child -> 127.0.0.1 proxy -> compare destination -> forward or 403
                       ephemeral port           |
                                         outside policy
                                                v
@@ -14,17 +14,27 @@ watch.mjs -> child -> 127.0.0.1 proxy -> compare destination -> forward
 
 1. The launcher loads one policy before opening a socket. Each launch gets an independent listener and policy snapshot. Child processes can inherit the proxy settings. The parent environment stays unchanged.
 2. The proxy identifies plain HTTP destinations from the absolute request URL, rebuilds Host and strips proxy credentials and hop-by-hop headers. CONNECT uses the requested authority. The comparison runs before opening the outbound socket. HTTP redirects create another observation when the client follows them through the proxy.
-3. Each mismatch emits a warning. Desktop warnings have a 60-second per-host cooldown. Terminal warnings are never deduplicated. The proxy streams HTTP or relays TCP for CONNECT. Tunnel reuse means several HTTPS requests may produce one observation. DNS answers, certificate identity and URL paths are outside the policy model.
+3. Each mismatch emits a warning. Desktop warnings have a 60-second per-host cooldown. Terminal warnings are never deduplicated. With --block, an unapproved request ends locally with 403. Otherwise the proxy streams HTTP or relays TCP for CONNECT. Tunnel reuse means several HTTPS requests may produce one observation. DNS answers, certificate identity and URL paths are outside the policy model.
 4. On child exit the launcher closes the listener and active client sockets and returns the child's numeric exit code. Signal handling and process trees need platform testing.
+
+The event recorder sends sanitized metadata to independent audit and dashboard outputs. Rotation uses exclusive creation, tracks files from this invocation and checks file identity before retention cleanup. TCP events never trigger blocking. The dashboard serves a static page and a bearer-protected JSON endpoint over loopback. History reads the explicitly supplied files once.
 
 ## Evidence and release gates
 
 | Environment | Result |
 | --- | --- |
-| Linux, Node 24 | Seventeen automated tests passed, including mocked desktop helpers for all three OS targets. Headless fallback and native Dunst delivery verified on Linux. A live descendant socket was detected once across repeated samples. Separate curl smoke test through CONNECT to a local HTTPS server with a test CA certificate returned TLS OK and an alert. |
+| Linux, Node 24 | Twenty-one automated tests passed, including mocked desktop helpers for all three OS targets. Headless fallback and native Dunst delivery verified on Linux. A live descendant socket was detected once across repeated samples. Separate curl smoke test through CONNECT to a local HTTPS server with a test CA certificate returned TLS OK and an alert. |
 | Managed outbound network | HTTPS via the environment HTTP parent returned 200 from example.org. A local parent fixture verified HTTP forwarding, Basic auth, CONNECT tunneling and no direct retry on 407. A local TLS parent relayed CONNECT echo bytes with a trusted IP certificate and returned 502 through the watcher when untrusted. |
 | macOS and Windows | Portable Node APIs used. Native runs pending. |
 | Live agent sessions | Linux Codex CLI 0.172.0-alpha.2 completed two turns with a local Responses fixture. One request each, warning only for the denied fixture. Background CONNECT attempts observed for github.com and ab.chatgpt.com during initial validation. Hosted inference, agent tools and Claude remain unverified. |
+
+### Installer and dashboard checks for 0.2.0
+
+* Linux x64, Node 24.22.3 and Chromium verified live updates, HTTP 403, search and reopening saved history. Linux TCP descendant sampling passed again.
+* Debian package built and extracted in a temporary directory. The extracted CLI blocked a CONNECT request. System-wide installation and removal remain untested.
+* NSIS Windows executable cross-built and archive integrity checked on Linux. Native Windows execution and uninstall remain pending.
+* macOS ZIP built and the installer script ran in an isolated Linux home. Native Finder, Gatekeeper and pkgbuild require macOS. No signed or notarized builds.
+* Follow the [native acceptance checks](installers/README.md) before release.
 
 ## Additional observation paths
 
