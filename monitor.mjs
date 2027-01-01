@@ -108,7 +108,7 @@ async function snapshot(root, port) {
   }
 }
 
-export function monitor(pid, port, emit, failed) {
+export function monitor(pid, port, emit, failed, sampled) {
   let stopped = false, timer, prior = new Map()
   async function poll() {
     let current
@@ -122,6 +122,7 @@ export function monitor(pid, port, emit, failed) {
     for (const [key,peer] of current) {
       if (!prior.has(key)) emit({...peer,type:'TCP',time:new Date().toISOString()})
     }
+    sampled?.()
     prior = current
     timer = setTimeout(poll,1000)
   }

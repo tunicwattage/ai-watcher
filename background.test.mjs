@@ -53,7 +53,11 @@ test('Linux scheduler lifecycle in isolated home retains reports on removal',{sk
   writeFileSync(join(home,'systemctl'),'#!/bin/sh\necho "$@" >> "$HOME/commands"\necho OK\n',{mode:0o700})
   env.PATH=home+':'+env.PATH
   const args=['install','--allow','example.txt','--reports','daily']
-  cli(...args)
+  const wizard = input=>execFileSync(process.execPath,['background.mjs','setup'],{env,input,encoding:'utf8'})
+  assert.match(wizard('example.txt\ndaily\n\n\n\n\nno\n'),/Cancelled/)
+  assert.ok(!existsSync(join(home,'.ai-watcher-background')))
+  assert.match(wizard('example.txt\ndaily\n\n\n\n\nyes\n'),/Installed/)
+  assert.throws(()=>cli('health','--json'),e=>e.status===2 && JSON.parse(e.stdout).state==='unknown')
   assert.throws(()=>cli(...args))
   assert.match(cli('status'),/OK/)
   const root=join(home,'.ai-watcher-background')
@@ -63,6 +67,7 @@ test('Linux scheduler lifecycle in isolated home retains reports on removal',{sk
   writer.close()
   cli('worker','daily')
   const digest = readFileSync(report,'utf8')
+  assert.match(digest,/Monitoring unknown/)
   assert.match(digest,/Unlisted TCP 192.0.2.4/)
   cli('report','weekly')
   assert.match(readFileSync(join(root,'weekly.txt'),'utf8'),/weekly digest/)

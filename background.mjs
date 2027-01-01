@@ -5,6 +5,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { randomUUID } from 'node:crypto'
+import { heartbeat, health } from './health.mjs'
+import { reportNotification } from './notify.mjs'
+import { setup } from './setup.mjs'
 import { policy } from './policy.mjs'
 
 const script = fileURLToPath(import.meta.url)
@@ -13,7 +16,7 @@ const root = join(homedir(),'.ai-watcher-background')
 const logs = join(root,'journal')
 const config = join(root,'jobs.json')
 const platform = process.platform
-const usage = 'node background.mjs plan|install --allow FILE [--reports daily|weekly|both|none] [--at HH:MM] [--journal-mb 4] [--expire-days 14]\nnode background.mjs status|remove\nnode background.mjs report daily|weekly'
+const usage = 'node background.mjs setup|health [--json]\nnode background.mjs plan|install --allow FILE [--reports daily|weekly|both|none] [--at HH:MM] [--notify-reports] [--journal-mb 4] [--expire-days 14]\nnode background.mjs status|remove\nnode background.mjs report daily|weekly'
 const xml = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const quote = s => '"'+s.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('%','%%').replaceAll('$',()=> '$$')+'"'
 
@@ -136,19 +139,24 @@ function native(action,cfg) {
   }
 }
 
-function saveReport(period) {
+async function saveReport(period,cfg) {
+  const coverage = health(root,cfg.id,Date.now(),period==='daily'?86400000:7*86400000)
   const output = run(process.execPath,[watcher,'--review',logs,'--digest',period])
   const path = join(root,period+'.txt')
   const temp = path+'.'+randomUUID()
-  writeFileSync(temp,output+'\n',{flag:'wx',mode:0o600})
+  writeFileSync(temp,output+'\n\n'+coverage.text+'\n',{flag:'wx',mode:0o600})
   try { renameSync(temp,path) } catch (error) { unlinkSync(temp); throw error }
+  if (cfg.notifyReports) {
+    try { await reportNotification(period,coverage.state !== 'healthy' || coverage.gaps.length > 0) }
+    catch { console.error('Report saved but desktop notification failed.') }
+  }
   return path
 }
 
 async function worker(job,cfg) {
   if (job !== 'monitor') {
     if (!['daily','weekly'].includes(job)) throw Error(usage)
-    saveReport(job)
+    await saveReport(job,cfg)
     return
   }
   // A forced logout can interrupt the journal's exit handler.
@@ -162,6 +170,9 @@ async function worker(job,cfg) {
       }
     }
   }
+  const beat = heartbeat(root,cfg.id)
+  process.on('ai-watcher:sample',()=>beat.sample())
+  process.once('exit',()=>beat.stop())
   process.argv = [process.execPath,watcher,'--device','--journal',logs,'--journal-mb',cfg.mb,
     '--expire-days',cfg.days,'--allow',cfg.allow]
   await import('./watch.mjs')
@@ -169,17 +180,23 @@ async function worker(job,cfg) {
 
 async function main([action,...args]) {
   if (!['linux','win32','darwin'].includes(platform)) throw Error('Unsupported platform')
+  if (action === 'setup' && !args.length) {
+    if (existsSync(config)) throw Error('Already installed. Run status or remove before setup.')
+    const choices = await setup(options=>main(['plan',...options]))
+    if (!choices) return console.log('Cancelled. No jobs installed.')
+    return main(['install',...choices])
+  }
   if (action === 'install' || action === 'plan') {
     const {values:v} = parseArgs({args,options:{
-      allow:{type:'string'},reports:{type:'string',default:'both'},at:{type:'string',default:'08:00'},
+      allow:{type:'string'},'notify-reports':{type:'boolean'},reports:{type:'string',default:'both'},at:{type:'string',default:'08:00'},
       'journal-mb':{type:'string',default:'4'},'expire-days':{type:'string',default:'14'}
     }})
-    if (!v.allow || !['none','both','daily','weekly'].includes(v.reports) ||
+    if (!v.allow || (v['notify-reports'] && v.reports==='none') || !['none','both','daily','weekly'].includes(v.reports) ||
         !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.at) || !/^(?:[1-9]|[1-5]\d|6[0-4])$/.test(v['journal-mb']) ||
         !/^\d{1,4}$/.test(v['expire-days']) || Number(v['expire-days'])>3650) throw Error(usage)
     policy('--allow',readFileSync(v.allow,'utf8'))
     const cfg = {id:randomUUID(),node:process.execPath,entry:script,allow:resolve(v.allow),
-      mb:v['journal-mb'],days:v['expire-days'],reports:v.reports,at:v.at,
+      notifyReports:Boolean(v['notify-reports']),mb:v['journal-mb'],days:v['expire-days'],reports:v.reports,at:v.at,
       dir:platform==='darwin'?join(homedir(),'Library','LaunchAgents'):
         join(process.env.XDG_CONFIG_HOME || join(homedir(),'.config'),'systemd','user')}
     console.log('AI Watcher | user login | passive agent TCP sampling |',root)
@@ -192,6 +209,14 @@ async function main([action,...args]) {
     console.log('Installed. Check with node background.mjs status')
     return
   }
+  if (action === 'health' && (!args.length || (args.length===1 && args[0]==='--json'))) {
+    if (!existsSync(config)) throw Error('Background jobs are not installed.')
+    privateDir(root)
+    const result = health(root,JSON.parse(readFileSync(config,'utf8')).id)
+    console.log(args.length ? JSON.stringify(result) : result.text)
+    if (result.state !== 'healthy') process.exitCode = 2
+    return
+  }
   if (!['status','remove','worker','report'].includes(action) ||
       args.length !== (['worker','report'].includes(action)?1:0)) throw Error(usage)
   if (!existsSync(config)) throw Error('Background jobs are not installed.')
@@ -200,8 +225,9 @@ async function main([action,...args]) {
   if (action === 'worker') return worker(args[0],cfg)
   if (action === 'report') {
     if (!['daily','weekly'].includes(args[0])) throw Error(usage)
-    return console.log(saveReport(args[0]))
+    return console.log(await saveReport(args[0],cfg))
   }
+  if (action === 'status') console.log(health(root,cfg.id).text)
   console.log(root,native(action,cfg) || '')
   if (action === 'remove') {
     unlinkSync(config)

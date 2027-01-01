@@ -26,7 +26,7 @@ Open the **private dashboard link** printed in your terminal. The demo loads 120
 
 ## Monitor after closing the terminal
 
-On `main`, [background monitoring and scheduled reports](docs/background.md) use systemd user jobs, macOS LaunchAgents or Windows Task Scheduler. Preview with `node background.mjs plan --allow peers.local.txt`. Installation is opt-in. It samples recognized agents’ TCP peers and saves local digests. Proxy enforcement still requires launching through the watcher.
+On `main`, [background monitoring and scheduled reports](docs/background.md) use systemd user jobs, macOS LaunchAgents or Windows Task Scheduler. Run `node background.mjs setup` for guided setup with optional desktop report notifications. Check recent scans and possible monitoring gaps with `node background.mjs health`. For a machine-readable result add `--json`. Installation is opt-in. It samples recognized agents’ TCP peers and saves local digests. Proxy enforcement still requires launching through the watcher.
 
 ## Review traffic in the terminal
 

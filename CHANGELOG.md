@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Added guided background setup, successful-scan health checks, monitoring gap history and opt-in desktop notifications for saved reports.
+
 * Added opt-in user login monitoring and daily or Monday report jobs with preview, status and removal commands. Native desktop validation is pending.
 
 * Added repeating daily and weekly terminal digests, saved storage and expiration limits, and paged `--since-last-review` reports.

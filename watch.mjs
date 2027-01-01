@@ -118,7 +118,11 @@ async function main(argv) {
     try {
       await new Promise((resolve,reject)=>{
         stop = monitor(flags.has('--device-all') ? 'all' : 'agents',0,observe,
-          ()=>reject(Error('Device sampling failed. Check platform tools and process permissions.')))
+          ()=>reject(Error('Device sampling failed. Check platform tools and process permissions.')),
+          ()=>{
+            if (audit.closed && process.listenerCount('ai-watcher:sample')) reject(Error('Journal stopped recording'))
+            else process.emit('ai-watcher:sample')
+          })
         process.once('SIGINT',resolve)
         process.once('SIGTERM',resolve)
       })

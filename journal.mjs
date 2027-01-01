@@ -127,7 +127,7 @@ export function journal(directory, limit = 1048576, changes = {}) {
     },3600000).unref()
     process.once('exit', close)
   } catch (e) { close(); throw e }
-  return {close, write({time,type,host,port,approved,blocked,agent}) {
+  return {close, get closed() { return closed }, write({time,type,host,port,approved,blocked,agent}) {
     if (closed) return
     try {
       const data = Buffer.from(JSON.stringify({time,type,host,port,approved,blocked,agent})+'\n')

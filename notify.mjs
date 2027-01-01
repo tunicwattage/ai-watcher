@@ -23,21 +23,8 @@ export function notifier(platform = process.platform, run = execFile, now = Date
     recent.set(host, time + 60000)
     if (recent.size > 512) recent.delete(recent.keys().next().value)
     const message = (pending ? 'Approval requested for ' : type === 'TCP' ? 'Unlisted TCP peer ' : 'Unapproved destination ') + (host.includes(':') ? '['+host+']' : host) + ':' + port
-    const options = {timeout:5000, windowsHide:true}
-    let cmd, args
-    if (platform === 'darwin') {
-      cmd = '/usr/bin/osascript'
-      args = ['-e','on run argv','-e','display notification (item 1 of argv) with title "AI Watcher"','-e','end run',message]
-    } else if (platform === 'win32') {
-      cmd = (process.env.SystemRoot || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
-      args = ['-NoProfile','-NonInteractive','-Command',toast]
-      options.env = {...process.env, AI_WATCHER_MESSAGE:message}
-    } else {
-      cmd = 'notify-send'
-      args = ['--app-name=AI Watcher','AI Watcher',message]
-    }
     busy++
-    run(cmd,args,options,error => {
+    deliver(platform,run,message,error => {
       busy--
       if (error && !failed) {
         failed = true
@@ -45,4 +32,27 @@ export function notifier(platform = process.platform, run = execFile, now = Date
       }
     })
   }
+}
+
+function deliver(platform,run,message,done) {
+  const options = {timeout:5000, windowsHide:true}
+  let cmd, args
+  if (platform === 'darwin') {
+    cmd = '/usr/bin/osascript'
+    args = ['-e','on run argv','-e','display notification (item 1 of argv) with title "AI Watcher"','-e','end run',message]
+  } else if (platform === 'win32') {
+    cmd = (process.env.SystemRoot || 'C:\\Windows') + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+    args = ['-NoProfile','-NonInteractive','-Command',toast]
+    options.env = {...process.env, AI_WATCHER_MESSAGE:message}
+  } else {
+    cmd = 'notify-send'
+    args = ['--app-name=AI Watcher','AI Watcher',message]
+  }
+  run(cmd,args,options,done)
+}
+
+export function reportNotification(period,attention,platform=process.platform,run=execFile) {
+  if (!['daily','weekly'].includes(period)) throw Error('Invalid report period')
+  const message = 'Your '+period+' report is ready.'+(attention?' Check monitoring coverage.':'')
+  return new Promise((resolve,reject)=>deliver(platform,run,message,error=>error ? reject(error) : resolve()))
 }
