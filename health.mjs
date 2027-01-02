@@ -9,11 +9,17 @@ const stamp = ms => new Date(ms).toISOString()
 function read(root,id) {
   let data
   try { data = JSON.parse(readFileSync(join(root,'health.json'),'utf8')) }
-  catch (e) { if (e.code === 'ENOENT') return null; throw e }
-  if (data.id !== id) return null
-  if (!Number.isFinite(data.first) || !Number.isFinite(data.last) || !Array.isArray(data.gaps))
-    throw Error('Invalid health record')
-  return data
+  catch (e) {
+    if (e.code === 'ENOENT' || e instanceof SyntaxError) return null
+    throw e
+  }
+  // Derived health metadata must never prevent the sampler from starting.
+  const timestamp = n => Number.isSafeInteger(n) && n >= 0 && n <= 8640000000000000
+  if (!data || data.id !== id || !timestamp(data.first) || !timestamp(data.last) ||
+      typeof data.stopped !== 'boolean' || !Array.isArray(data.gaps) || data.gaps.length > 32 ||
+      data.gaps.some(pair=>!Array.isArray(pair) || pair.length !== 2 || !pair.every(timestamp) || pair[1]<pair[0]))
+    return null
+  return {id,first:data.first,last:data.last,stopped:data.stopped,gaps:data.gaps}
 }
 
 export function heartbeat(root,id) {

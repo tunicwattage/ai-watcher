@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { renameSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { journal } from './journal.mjs'
@@ -133,4 +133,46 @@ test('repeat emits a second digest after the requested interval with a simulated
     const output = execFileSync(process.execPath,['--input-type=module','-e',script,dir],{encoding:'utf8'})
     assert.deepEqual(output.trim().split('\n').map(s=>JSON.parse(s).digest.period),[period,period])
   }
+})
+
+test('an interrupted settings or checkpoint update does not block the next owner',t=>{
+  const dir = temp(t)
+  const first = journal(dir)
+  first.write(event)
+  first.close()
+  for (const name of ['.ai-watcher-journal-v1.tmp','.review-position.tmp'])
+    writeFileSync(join(dir,name),'partial',{mode:0o600})
+  journal(dir,1048576,{days:7}).close()
+  assert.equal(JSON.parse(review(dir,'--since-last-review','--json')).matched,1)
+  assert.equal(JSON.parse(review(dir,'--since-last-review','--json')).matched,0)
+})
+
+test('hourly expiration refuses a replaced segment',t=>{
+  const dir = temp(t)
+  let tick
+  t.mock.method(globalThis,'setInterval',fn=>{ tick=fn; return {unref(){}} })
+  t.mock.method(console,'error',()=>{})
+  const writer = journal(dir,1048576,{days:7})
+  writer.write(event)
+  const path = join(dir,readdirSync(dir).find(f=>f.endsWith('.jsonl')))
+  const replacement = join(dir,'other')
+  writeFileSync(replacement,'unrelated',{mode:0o600})
+  renameSync(replacement,path)
+  tick()
+  writer.close()
+  assert.equal(readFileSync(path,'utf8'),'unrelated')
+})
+
+test('failed segment creation preserves the last retained history',t=>{
+  const dir = temp(t)
+  t.mock.method(console,'error',()=>{})
+  const writer = journal(dir,200,{mb:1})
+  writer.write(event)
+  const original = join(dir,'events-000000000001.jsonl')
+  const collision = join(dir,'events-000000000002.jsonl')
+  writeFileSync(collision,'unrelated',{mode:0o600})
+  writer.write(event)
+  writer.close()
+  assert.equal(readFileSync(collision,'utf8'),'unrelated')
+  assert.equal(JSON.parse(readFileSync(original)).host,event.host)
 })

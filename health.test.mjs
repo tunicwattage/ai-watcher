@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
@@ -66,4 +66,14 @@ test('report notifications use fixed text on every platform and propagate delive
     })
   }
   await assert.rejects(reportNotification('weekly',false,'linux',(_c,_a,_o,done)=>done(Error('unavailable'))))
+})
+
+test('corrupt health metadata reports unknown and recovers on the next scan',t=>{
+  const dir = home(t)
+  for (const bad of ['{', 'null', JSON.stringify({id:'id',first:1,last:2,stopped:false,gaps:[null]})]) {
+    writeFileSync(join(dir,'health.json'),bad)
+    assert.equal(health(dir,'id').state,'unknown')
+    heartbeat(dir,'id').sample(1000)
+    assert.equal(health(dir,'id',1001).state,'healthy')
+  }
 })

@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync,
+import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync,
   unlinkSync, writeFileSync, readFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -10,6 +10,20 @@ const lock = '.writer.lock'
 const cursor = '.review-position'
 const day = 86400000
 const internal = new Set([lock,marker,cursor,marker+'.tmp',cursor+'.tmp','.expire.tmp','.review.lock'])
+
+// Only clean reserved scratch files while holding their writer or review lock.
+function discardScratch(path) {
+  try { check(path) } catch (error) {
+    if (error.code === 'ENOENT') return
+    throw error
+  }
+  unlinkSync(path)
+}
+
+function verifySegment(file,stat=check(file.path)) {
+  if (stat.ino !== file.stat.ino || stat.dev !== file.stat.dev || stat.nlink !== 1)
+    throw Error('Segment replaced')
+}
 
 function replace(path, data, temp = path+'.tmp') {
   writeFileSync(temp,data,{flag:'wx',mode:0o600})
@@ -39,7 +53,9 @@ function segments(dir) {
   check(dir, true)
   check(join(dir,marker))
   const names = readdirSync(dir).filter(n => !internal.has(n)).sort()
-  if (names.length > 64 || names.some(n => !segment.test(n)))
+  // A crash between exclusive creation and eviction can leave one empty tail.
+  if (names.some(n => !segment.test(n)) || names.length > 65 ||
+      (names.length === 65 && check(join(dir,names.at(-1))).size !== 0))
     throw Error('Expected a dedicated AI Watcher journal directory.')
   return names.map(name => {
     const path = join(dir, name)
@@ -64,8 +80,7 @@ export function journal(directory, limit = 1048576, changes = {}) {
   }
   function removeFirst() {
     const old = files[0]
-    const now = check(old.path)
-    if (now.ino !== old.stat.ino || now.dev !== old.stat.dev) throw Error('Segment replaced')
+    verifySegment(old)
     unlinkSync(old.path)
     files.shift()
   }
@@ -74,9 +89,18 @@ export function journal(directory, limit = 1048576, changes = {}) {
     if (id > 999999999999) throw Error('Journal full')
     const path = join(dir, 'events-' + String(id).padStart(12,'0') + '.jsonl')
     if (fd !== undefined) { closeSync(fd); fd = undefined }
-    if (files.length === mb) removeFirst()
     fd = openSync(path, 'wx', 0o600)
-    files.push({path,index:id,stat:fstatSync(fd)})
+    const fresh = {path,index:id,stat:fstatSync(fd)}
+    if (files.length === mb) {
+      try { removeFirst() } catch (error) {
+        closeSync(fd)
+        fd = undefined
+        verifySegment(fresh)
+        unlinkSync(path)
+        throw error
+      }
+    }
+    files.push(fresh)
     size = 0
   }
   function maintain() {
@@ -84,7 +108,7 @@ export function journal(directory, limit = 1048576, changes = {}) {
     if (days) {
       const cutoff = Date.now() - days*day
       for (const file of files) {
-        check(file.path)
+        verifySegment(file)
         const data = readFileSync(file.path,'utf8')
         // Preserve line positions so a checkpoint survives mixed-age segments.
         const fresh = data.split('\n').map(line => {
@@ -93,6 +117,7 @@ export function journal(directory, limit = 1048576, changes = {}) {
           return ''
         }).join('\n')
         if (fresh !== data) {
+          verifySegment(file)
           replace(file.path,fresh,join(dir,'.expire.tmp'))
           file.stat = check(file.path)
         }
@@ -100,7 +125,9 @@ export function journal(directory, limit = 1048576, changes = {}) {
     }
     const last = files.at(-1)
     if (last) {
-      fd = openSync(last.path,'a+')
+      verifySegment(last)
+      fd = openSync(last.path,constants.O_RDWR | constants.O_APPEND | (constants.O_NOFOLLOW || 0))
+      verifySegment(last,fstatSync(fd))
       size = fstatSync(fd).size
       const end = Buffer.alloc(1)
       if (size) readSync(fd,end,0,1,size-1)
@@ -114,6 +141,8 @@ export function journal(directory, limit = 1048576, changes = {}) {
     files = segments(dir)
     if (files.some(f => f.stat.size > limit)) throw Error('Oversized journal segment')
     const config = settings(dir,changes)
+    discardScratch(join(dir,marker+'.tmp'))
+    discardScratch(join(dir,'.expire.tmp'))
     mb = config.mb
     days = config.days
     if (Object.keys(changes).length) replace(join(dir,marker),JSON.stringify(config))
@@ -164,7 +193,10 @@ export async function review(args) {
     check(join(paths[0],marker))
     const key = join(paths[0],'.review.lock')
     writeFileSync(key,String(process.pid),{flag:'wx',mode:0o600})
-    try { await report(paths,v,window) } finally { unlinkSync(key) }
+    try {
+      discardScratch(join(paths[0],cursor+'.tmp'))
+      await report(paths,v,window)
+    } finally { unlinkSync(key) }
     return
   }
   await report(paths,v,window)
