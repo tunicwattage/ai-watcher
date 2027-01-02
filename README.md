@@ -1,12 +1,12 @@
 # AI Watcher
 
-**Source beta · v0.6.0-beta.1 · Apache-2.0**
+**Source beta · v0.6.0-beta.2 · Apache-2.0**
 
 See which domains an AI coding agent requests. Compare them with a text allowlist, Claude Code settings or Codex managed rules. Get a warning, block the request or decide before the proxy forwards it. The dashboard runs locally and HTTPS stays encrypted.
 
 **Coverage matters.** An agent can ignore proxy settings. Direct TCP sampling is observational. AI Watcher cannot guarantee that an agent stayed in scope. Use a trusted single-user machine and keep your existing network controls.
 
-[Security](SECURITY.md) · [Beta notes](docs/launch.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
+[Download beta 2](https://github.com/tunicwattage/ai-watcher/releases/tag/v0.6.0-beta.2) · [Wiki](https://github.com/tunicwattage/ai-watcher/wiki) · [Security](SECURITY.md) · [Beta notes](docs/launch.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)
 
 ## Try the source beta
 
@@ -26,11 +26,11 @@ Open the **private dashboard link** printed in your terminal. The demo loads 120
 
 ## Monitor after closing the terminal
 
-On `main`, [background monitoring and scheduled reports](docs/background.md) use systemd user jobs, macOS LaunchAgents or Windows Task Scheduler. Run `node background.mjs setup` for guided setup with optional desktop report notifications. Check recent scans and possible monitoring gaps with `node background.mjs health`. For a machine-readable result add `--json`. Installation is opt-in. It samples recognized agents’ TCP peers and saves local digests. Proxy enforcement still requires launching through the watcher.
+[Background monitoring and scheduled reports](docs/background.md) use systemd user jobs, macOS LaunchAgents or Windows Task Scheduler. Run `node background.mjs setup` for guided setup with optional desktop report notifications. Check recent scans and possible monitoring gaps with `node background.mjs health`. For a machine-readable result add `--json`. Installation is opt-in. It samples recognized agents’ TCP peers and saves local digests. Proxy enforcement still requires launching through the watcher.
 
 ## Review traffic in the terminal
 
-These features require the [main branch](https://github.com/tunicwattage/ai-watcher/tree/main) after v0.6.0-beta.1. Run commands from the source folder after `npm ci --ignore-scripts`.
+Run commands from the source folder after `npm ci --ignore-scripts`.
 
 ## Record locally
 

@@ -1,38 +1,33 @@
-# AI Watcher 0.6.0-beta.1 source beta
+# AI Watcher v0.6.0-beta.2
 
-AI Watcher helps you review where a local AI agent connects. Launch an agent through the watcher to compare proxy destinations with a text allowlist, Claude Code settings or Codex managed domain rules. Activity stays on your computer. The watcher does not decrypt HTTPS.
+Review AI coding agent traffic in a terminal, or run a local dashboard when you need interactive approvals. This is a source-only prerelease for Node.js 22 or newer. No installer, npm publication or automatic startup is included by default.
 
-## What you can try
+## Try it without connecting an agent
 
-* Start in monitoring mode to see which services the agent uses. Compare warnings with the task you asked it to perform.
-* Turn on --ask to approve one request or tunnel at a time. Unlisted attempts expire after 30 seconds. Use --block to reject them immediately instead.
-* Inspect visible TCP peers from existing agent processes with --device. Review traffic by agent and minute, and open the score breakdown to see which patterns triggered a signal.
-* Explore a read-only dashboard with synthetic activity before connecting an agent.
-
-## Try it locally
-
-Install Node.js 22 or newer. Extract the source archive and run these commands from its root.
+Extract the source ZIP or tar.gz and run these commands from the directory containing `package.json`.
 
 ```sh
 npm ci --ignore-scripts
 npm test
-npm run demo
+node watch.mjs --review examples/demo.ndjson --alerts --limit 5
 ```
 
-Open the local link. Expect 120 events, including 10 blocked attempts. Stop the demo with Ctrl+C.
+The synthetic data contains 22 alerts across 120 records. Expect 10 blocked attempts, 4 warnings and 8 unlisted TCP peers. To explore the same data visually, run `npm run demo`, open the private terminal link and press Ctrl+C when finished.
 
-For a live session, create a plain text file called domains.txt with your approved hostnames, one per line. Run the watcher with your preferred CLI. This example uses Codex.
+## What changed since beta 1
 
-```sh
-node watch.mjs --ask --allow domains.txt -- codex
-```
+* **Local journals** carry history across launches. The default foreground journal holds up to 4 MiB of events. Opt into age expiration or change the storage budget.
+* **Terminal review** supports daily and weekly digests, JSON output and paged `--since-last-review` results. Scheduled reports leave the review position unchanged.
+* **Background monitoring** can start at user login. Run `node background.mjs setup` to preview the schedule, storage and desktop notification choices. Installation requires confirmation.
+* **Coverage checks** track recent successful scans, including quiet periods. Run `node background.mjs health` after setup. Monitoring gaps appear in saved reports.
+* **Reliability fixes** preserve previous history when segment creation fails, check file identity during expiration and recover from interrupted metadata updates.
 
-Open the private link in the terminal. Do not share that link. If a request appears, check the exact destination and port. Deny it if you do not recognize the service. You can keep using the terminal without enabling disk logging.
+## Upgrade and boundaries
 
-## Scope and release status
+Extract into a fresh trusted folder. If you installed preview background jobs from main, remove them using the old checkout before moving it, then run setup from the new location. Removal keeps local data. Lowering retention can permanently remove older records.
 
-This beta includes source only. No production installers or npm package are distributed. Linux x64 was exercised locally. Windows x64 and Intel and Apple silicon Mac packages require native validation. Development signatures do not establish publisher identity. Production signing, platform acceptance and owner authorization are pending.
+Background sampling observes TCP peer IPs for recognized processes. It can miss activity and cannot block direct connections. For domain blocking or interactive approval, launch the agent through the proxy. HTTPS stays encrypted. Keep existing network controls in place.
 
-Direct connections outside the proxy cannot be blocked by AI Watcher. TCP samples may miss activity or include inbound traffic. One allowed HTTPS tunnel can carry many requests. Scores prioritize review and cannot prove whether an agent is safe.
+Linux workers and desktop notifications were exercised locally. Real sign-in, scheduled firing and removal still need desktop validation on all three platforms. Windows and macOS native validation remains incomplete. Production installers remain deferred.
 
-Please report reproducible issues with OS, architecture, version and synthetic data. Never post real prompts, private dashboard URLs, credentials or raw logs. For security concerns see [SECURITY.md](../SECURITY.md).
+[Getting started](https://github.com/tunicwattage/ai-watcher/wiki/Getting-Started) · [Terminal review](https://github.com/tunicwattage/ai-watcher/wiki/Terminal-Review) · [Background jobs](https://github.com/tunicwattage/ai-watcher/wiki/Background-Monitoring) · [Security and reporting](https://github.com/tunicwattage/ai-watcher/blob/v0.6.0-beta.2/SECURITY.md)

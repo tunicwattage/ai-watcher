@@ -1,6 +1,6 @@
 # Manual release checklist
 
-0.6.0-beta.1 is a source-only candidate. Keep npm private and defer all binary distribution. See the [beta notes](docs/launch.md). No public release or tag is implied by this document. The repository uses local checks and direct Git commits.
+0.6.0-beta.2 is a source-only prerelease. Keep npm private and defer all binary distribution. See the [beta notes](docs/launch.md). No public release or tag is implied by this document. The repository uses local checks and direct Git commits.
 
 | Target | Evidence available | Outstanding checks |
 | --- | --- | --- |
@@ -8,9 +8,9 @@
 | Windows | Wine x64 installer, CLI, tests and removal, PowerShell syntax checks | Native Windows 10/11 install, tray, notification, TCP, uninstall and trusted Authenticode verification |
 | macOS | Mach-O and license checks, JXA syntax, simulated dual-architecture launcher and portable ZIP | Native Apple silicon and Intel runs, menu permissions, TCP, pkgbuild, signing, notarization and uninstall |
 
-See the [pre-publication review](docs/preflight.md) for current blockers and test limits.
+See the [beta 2 review](docs/beta-2-review.md) for current findings and the [earlier packaging review](docs/preflight.md) for binary limitations.
 
-## Before changing visibility
+## Before each source release
 
 1. Confirm the owner wants to publish the repository and review its entire history, author metadata, screenshots, fixtures and license grant. Scan all refs for credentials and private files. A limited pattern scan cannot establish absence of secrets. Establish a private security contact before public issue intake.
 2. Use a clean checkout of the proposed commit. Run npm ci --ignore-scripts, npm audit --omit=dev, npm test and git diff --check. Review dependency changes and verify the packaged smol-toml BSD license. Confirm no credentials, profiles, audit files or signing material are staged.

@@ -1,6 +1,6 @@
 # Background monitoring and scheduled reports
 
-Available from [main](https://github.com/tunicwattage/ai-watcher/tree/main) after v0.6.0-beta.1. This opt-in feature starts the existing `--device` sampler at sign-in as your desktop user. You can close the terminal after installation. The jobs require a user session and do not need a web dashboard.
+This opt-in feature starts the existing `--device` sampler at sign-in as your desktop user. You can close the terminal after installation. The jobs require a user session and do not need a web dashboard.
 
 **Scope.** The sampler observes established TCP peers of recognized agent processes and their descendants. It compares literal IP addresses with your list. Domain-only policies can produce many unlisted IPs. Process names are hints, short connections can be missed, and TCP observations cannot establish who initiated a connection. For domain approvals and blocking, launch your agent through the [proxy](https://github.com/tunicwattage/ai-watcher#monitor-your-first-command).
 

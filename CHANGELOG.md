@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.0-beta.2 — source beta
+
+* Improved rotation failure handling, expiration file checks and recovery of interrupted journal and health metadata. See the [review](docs/beta-2-review.md).
 
 * Added guided background setup, successful-scan health checks, monitoring gap history and opt-in desktop notifications for saved reports.
 

@@ -2,6 +2,10 @@
 
 This is a maintainer review of the watcher, dashboard, policy readers, logging and build scripts. It is not an independent audit. Use on a trusted, single-user computer with trusted policies, system utilities and installation directories.
 
+## Beta 2 background jobs and retention
+
+The [beta 2 review](docs/beta-2-review.md) covers recovery fixes and outstanding validation. Protect the executable checkout used by scheduled jobs. Journal limits exclude saved reports, health timestamps and exports. Use a private folder and review retained files after removing jobs. Health tracks scan completion and cannot establish full traffic coverage.
+
 ## Controls reviewed
 
 * The listener uses IPv4 loopback. Proxy decisions occur before forwarding. Tests cover HTTP and CONNECT denial without routing, parent rejection without a direct retry, and isolation of upstream credentials from origin headers.
