@@ -1,3 +1,5 @@
+import { behavior, describe } from './behavior.mjs'
+import { policy } from './policy.mjs'
 import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync,
   unlinkSync, writeFileSync, readFileSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -156,10 +158,10 @@ export function journal(directory, limit = 1048576, changes = {}) {
     },3600000).unref()
     process.once('exit', close)
   } catch (e) { close(); throw e }
-  return {close, get closed() { return closed }, write({time,type,host,port,approved,blocked,agent}) {
+  return {close, get closed() { return closed }, write({time,type,host,port,approved,blocked,agent,approval}) {
     if (closed) return
     try {
-      const data = Buffer.from(JSON.stringify({time,type,host,port,approved,blocked,agent})+'\n')
+      const data = Buffer.from(JSON.stringify({time,type,host,port,approved,blocked,agent,approval})+'\n')
       if (data.length > limit) throw Error('Oversized event')
       if (fd === undefined || size + data.length > limit) rotate()
       writeFileSync(fd,data)
@@ -171,15 +173,35 @@ export function journal(directory, limit = 1048576, changes = {}) {
   }}
 }
 
+export async function liveBaseline(dir,approved,label) {
+  const model = behavior()
+  const {days} = settings(dir)
+  const now = Date.now()
+  const cutoff = days ? now-days*day : -Infinity
+  const skipped = await readAudit(segments(dir).map(f=>f.path),row=>{
+    if (row.ms>=cutoff && row.ms<=now && (!label || row.agent===label)) model.observe(row,'prior')
+  })
+  const summary = model.start(approved)
+  for (const a of summary.agents) {
+    console.error('[ai-watcher] POLICY DRIFT',JSON.stringify({agent:a.agent,count:a.drift.length,examples:a.drift.slice(0,5)}))
+  }
+  if (skipped || model.omitted) console.error('[ai-watcher] Incomplete baseline. Check journal records and limits.')
+  return model
+}
+
 const safe = s => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,'?')
-const usage = 'Use --review DIR or FILE... [--since 24h | --since-last-review | --digest daily|weekly [--repeat]] [--alerts] [--agent NAME] [--limit 1..1000] [--json]'
+const usage = 'Use --review DIR or FILE... [--since 24h | --since-last-review | --digest daily|weekly [--repeat]] [--summary] [--allow FILE | --claude FILE | --codex FILE] [--alerts] [--agent NAME] [--limit 1..1000] [--json]'
 
 export async function review(args) {
   const {values:v,positionals:paths} = parseArgs({args,allowPositionals:true,options:{
     since:{type:'string'}, limit:{type:'string',default:'20'}, alerts:{type:'boolean'},
     json:{type:'boolean'}, agent:{type:'string'}, 'since-last-review':{type:'boolean'},
+    summary:{type:'boolean'}, allow:{type:'string'},claude:{type:'string'},codex:{type:'string'},
     digest:{type:'string'}, repeat:{type:'boolean'}
   }})
+  const policies = ['allow','claude','codex'].filter(k=>v[k]!==undefined)
+  if (policies.length>1) throw Error('Select a single policy for comparison.')
+  v.source = policies[0]
   const incremental = v['since-last-review']
   const span = v.since?.match(/^([1-9]\d{0,4})([mhd])$/)
   if (!paths.length || (v.since !== undefined && !span) || !/^(?:[1-9]\d{0,2}|1000)$/.test(v.limit) ||
@@ -230,18 +252,26 @@ async function report(paths,v,window) {
     }
     const {days} = settings(path)
     const cutoff = now - Math.min(window,days ? days*day : Infinity)
-    for (const file of segments(path)) sources.set(file.path,{index:file.index,cutoff})
+    for (const file of segments(path)) sources.set(file.path,{index:file.index,cutoff,retained:days ? now-days*day : -Infinity})
   }
+  const model = v.summary || v.digest || v.source ? behavior() : null
+  const approved = v.source ? policy('--'+v.source,readFileSync(v[v.source],'utf8')) : null
   const counts = {Approved:0,Warning:0,Blocked:0,Listed:0,Unlisted:0}
   const rows = [], hosts = new Map()
   let matched = 0, next = previous
   const limit = Number(v.limit)
   const newest = (a,b)=>b.time.localeCompare(a.time)
   const skipped = await readAudit([...sources.keys()],(row,file,line)=>{
-    const {index,cutoff} = sources.get(file)
-    if (target && (index < previous.index || (index === previous.index && line <= previous.line))) return
+    const {index,cutoff,retained=-Infinity} = sources.get(file)
+    if (row.ms < retained || (v.agent !== undefined && row.agent !== v.agent)) return
+    if (v.digest && row.ms > now) return
+    if ((target && (index < previous.index || (index === previous.index && line <= previous.line))) || row.ms < cutoff) {
+      model?.observe(row,row.ms >= now-2*window && !target ? 'previous' : 'prior')
+      return
+    }
+    if (!target || rows.length < limit) model?.observe(row,'current')
     const alert = !['Approved','Listed'].includes(row.decision)
-    if ((v.digest && row.ms > now) || row.ms < cutoff || (v.agent !== undefined && row.agent !== v.agent) || (v.alerts && !alert)) return
+    if (v.alerts && !alert) return
     matched++
     counts[row.decision]++
     if (v.digest && alert) hosts.set(row.host,(hosts.get(row.host)||0)+1)
@@ -260,6 +290,11 @@ async function report(paths,v,window) {
     result.digest = {period:v.digest,from:new Date(now-window).toISOString(),to:new Date(now).toISOString(),topAlerts:top}
     lines.push(v.digest+' digest | '+result.digest.from+' to '+result.digest.to+' | retained records')
     for (const [host,n] of top) lines.push('Alerts '+n+' '+safe(host))
+  }
+  if (model) {
+    result.summary = model.summarize(approved)
+    if (v.alerts) lines.push('Summary includes approved activity. The event list is filtered.')
+    lines.push(...describe(result.summary))
   }
   lines.push('Matched '+matched+' | Showing '+events.length+' | Invalid records skipped '+skipped)
   lines.push(Object.entries(counts).map(([key,n])=>key+' '+n).join(' | '))

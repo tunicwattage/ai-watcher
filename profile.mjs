@@ -25,7 +25,7 @@ export function openProfile(path, agent, initial) {
     writeFileSync(path,snapshot,{flag:'wx',mode:0o600})
   }
   return {
-    profile:basename(path), block:config.block,
+    sourceFile:config.file, profile:basename(path), block:config.block,
     denied:host=>active.denied(host),
     list:()=>active.list(), approved:host=>active.approved(host),
     update(change) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Added per-agent journal baselines, live first-seen and service notices, observed policy drift and file change warnings. Terminal and scheduled digests now include human-readable security summaries.
+* Journals now retain the approval outcome to distinguish one-time exceptions from persistent decisions.
+
 ## 0.6.0-beta.2 — source beta
 
 * Improved rotation failure handling, expiration file checks and recovery of interrupted journal and health metadata. See the [review](docs/beta-2-review.md).

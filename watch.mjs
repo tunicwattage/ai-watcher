@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import { riskSettings } from './risk.mjs'
 import { approvals } from './approvals.mjs'
-import { readFileSync } from 'node:fs'
+import { readFileSync, watchFile } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { detectAgent, autoSource, runningAgents } from './agent.mjs'
@@ -13,12 +13,12 @@ import { createWatcher } from './proxy.mjs'
 import { dashboard } from './dashboard.mjs'
 import { startTray } from './tray.mjs'
 import { monitor } from './monitor.mjs'
-import { journal, review } from './journal.mjs'
+import { journal, review, liveBaseline } from './journal.mjs'
 import { auditFile } from './audit.mjs'
 import { routes } from './upstream.mjs'
 import { notifier } from './notify.mjs'
 
-const usage = 'Usage: node watch.mjs [--risk settings.json] [--tray] [--notify] [--tcp] [--block | --ask] [--proxy-auth] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--journal DIR [--journal-mb N] [--expire-days N] | --audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --review DIR-or-FILE... [--since 24h | --since-last-review | --digest daily|weekly [--repeat]] [--alerts] [--agent NAME] [--limit N] [--json]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
+const usage = 'Usage: node watch.mjs [--risk settings.json] [--tray] [--notify] [--tcp] [--block | --ask] [--proxy-auth] [--dashboard | --manage] [--profile name.profile.json] [--rules edits.json] [--behavior] [--journal DIR [--journal-mb N] [--expire-days N] | --audit new.jsonl [--rotate-mb N [--keep N]]] (--auto | --allow domains.txt | --claude settings.json | --codex requirements.toml) -- command [args...]\n       node watch.mjs --review DIR-or-FILE... [--summary] [--allow FILE | --claude FILE | --codex FILE] [--since 24h | --since-last-review | --digest daily|weekly [--repeat]] [--alerts] [--agent NAME] [--limit N] [--json]\n       node watch.mjs --history file.jsonl [more files...]\n       node watch.mjs --detect\n       node watch.mjs --device [--dashboard] --allow domains.txt\n       node watch.mjs [--manage] --profile name.profile.json -- command [args...]'
 async function main(argv) {
   if (argv[0] === '--review') return review(argv.slice(1))
   let risk
@@ -40,7 +40,7 @@ async function main(argv) {
   }
   const flags = new Set()
   const options = {}
-  while (['--proxy-auth','--device','--device-all','--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--journal','--journal-mb','--expire-days','--audit','--rotate-mb','--keep'].includes(argv[0])) {
+  while (['--behavior','--proxy-auth','--device','--device-all','--ask','--tray','--profile','--notify','--tcp','--dashboard','--manage','--rules','--block','--journal','--journal-mb','--expire-days','--audit','--rotate-mb','--keep'].includes(argv[0])) {
     const name = argv.shift()
     if (flags.has(name)) throw Error(usage)
     flags.add(name)
@@ -53,6 +53,7 @@ async function main(argv) {
   }
   if ((flags.has('--journal') && flags.has('--audit')) || (flags.has('--keep') && !flags.has('--rotate-mb')) ||
       (flags.has('--rotate-mb') && !flags.has('--audit'))) throw Error(usage)
+  if (flags.has('--behavior') && !options['--journal']) throw Error('--behavior requires --journal DIR')
   const retention = {}
   for (const [flag,field,min,max] of [['--journal-mb','mb',1,64],['--expire-days','days',0,3650]]) {
     if (!flags.has(flag)) continue
@@ -91,6 +92,15 @@ async function main(argv) {
   const approved = rules.approved
   const route = device ? null : routes(process.env)
   const audit = options['--journal'] ? journal(options['--journal'],1048576,retention) : auditFile(options['--audit'], Number(options['--rotate-mb'] || 0)*1048576, Number(options['--keep'] || 0))
+  const baseline = flags.has('--behavior') ?
+    await liveBaseline(options['--journal'],approved,device ? undefined : agent) : null
+  if (baseline) {
+    for (const path of [rules.sourceFile || file,options['--rules']].filter(Boolean)) {
+      watchFile(path,{persistent:false,interval:2000},()=>{
+        console.error('[ai-watcher] POLICY FILE CHANGED. Review the file and restart to load changes. Active rules are unchanged.')
+      })
+    }
+  }
   const alert = event => {
     console.error(event.type === 'TCP' ? '[ai-watcher] UNLISTED TCP PEER' : '[ai-watcher] UNAPPROVED', JSON.stringify(event))
     desktop?.(event)
@@ -105,6 +115,14 @@ async function main(argv) {
   const closeTray = flags.has('--tray') ? startTray(panel.url,agent,block) : null
   function record(event) {
     event.agent ??= agent
+    if (baseline) {
+      const before = baseline.omitted
+      for (const change of baseline.observe(event)) {
+        console.error('[ai-watcher] '+change.toUpperCase(),JSON.stringify({agent:event.agent,host:event.host,port:event.port,type:event.type}))
+        if (event.approved && !event.approval) desktop?.({...event,change})
+      }
+      if (!before && baseline.omitted) console.error('[ai-watcher] Baseline incomplete. New observations may be omitted.')
+    }
     audit.write(event)
     panel?.add(event)
   }

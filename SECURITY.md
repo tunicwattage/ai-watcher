@@ -2,6 +2,10 @@
 
 This is a maintainer review of the watcher, dashboard, policy readers, logging and build scripts. It is not an independent audit. Use on a trusted, single-user computer with trusted policies, system utilities and installation directories.
 
+## Behavioral review on main
+
+Baselines include blocked attempts and cannot grant privileges. Agent labels and local records may be incomplete or manipulated. Summaries can disclose prior destinations even when the event list is filtered. Protect report files and notification history. See [baseline limits](docs/behavior.md#interpret-the-limits).
+
 ## Beta 2 background jobs and retention
 
 The [beta 2 review](docs/beta-2-review.md) covers recovery fixes and outstanding validation. Protect the executable checkout used by scheduled jobs. Journal limits exclude saved reports, health timestamps and exports. Use a private folder and review retained files after removing jobs. Health tracks scan completion and cannot establish full traffic coverage.

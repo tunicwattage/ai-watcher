@@ -16,13 +16,14 @@ $manager::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotificat
 export function notifier(platform = process.platform, run = execFile, now = Date.now, warn = console.error) {
   const recent = new Map()
   let busy = 0, failed = false
-  return ({host, port, type, pending}) => {
+  return ({host, port, type, pending, change, agent}) => {
     const time = now()
-    if (failed || busy >= 3 || time < recent.get(host)) return
-    recent.delete(host)
-    recent.set(host, time + 60000)
+    const key = change ? JSON.stringify([agent,change,host]) : host
+    if (failed || busy >= 3 || time < recent.get(key)) return
+    recent.delete(key)
+    recent.set(key, time + 60000)
     if (recent.size > 512) recent.delete(recent.keys().next().value)
-    const message = (pending ? 'Approval requested for ' : type === 'TCP' ? 'Unlisted TCP peer ' : 'Unapproved destination ') + (host.includes(':') ? '['+host+']' : host) + ':' + port
+    const message = (change ? change+' ' : pending ? 'Approval requested for ' : type === 'TCP' ? 'Unlisted TCP peer ' : 'Unapproved destination ') + (host.includes(':') ? '['+host+']' : host) + ':' + port
     busy++
     deliver(platform,run,message,error => {
       busy--

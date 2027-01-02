@@ -24,6 +24,10 @@ Open the **private dashboard link** printed in your terminal. The demo loads 120
 
 ![Synthetic traffic in the local dashboard](docs/history.png)
 
+## See what changed for each agent
+
+On `main` after beta 2, try `node watch.mjs --review examples/demo.ndjson --summary --limit 5`. For live first-seen and policy drift notices, add `--behavior` to a launch with `--journal DIR`. Compare a recent window with earlier retained activity using `node watch.mjs --review DIR --since 24h --summary`. See [agent baselines and security summaries](docs/behavior.md) for policy comparisons, background reports and limitations.
+
 ## Monitor after closing the terminal
 
 [Background monitoring and scheduled reports](docs/background.md) use systemd user jobs, macOS LaunchAgents or Windows Task Scheduler. Run `node background.mjs setup` for guided setup with optional desktop report notifications. Check recent scans and possible monitoring gaps with `node background.mjs health`. For a machine-readable result add `--json`. Installation is opt-in. It samples recognized agents’ TCP peers and saves local digests. Proxy enforcement still requires launching through the watcher.

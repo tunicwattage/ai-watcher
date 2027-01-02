@@ -141,13 +141,20 @@ function native(action,cfg) {
 
 async function saveReport(period,cfg) {
   const coverage = health(root,cfg.id,Date.now(),period==='daily'?86400000:7*86400000)
-  const output = run(process.execPath,[watcher,'--review',logs,'--digest',period])
+  const args = [watcher,'--review',logs,'--digest',period]
+  let output, incomplete = false
+  try { output = run(process.execPath,[...args,'--allow',cfg.allow]) }
+  catch {
+    // Still report observed decisions if the configured file is missing or invalid.
+    incomplete = true
+    output = 'Current policy comparison unavailable. Check the allowlist.\n'+run(process.execPath,args)
+  }
   const path = join(root,period+'.txt')
   const temp = path+'.'+randomUUID()
   writeFileSync(temp,output+'\n\n'+coverage.text+'\n',{flag:'wx',mode:0o600})
   try { renameSync(temp,path) } catch (error) { unlinkSync(temp); throw error }
   if (cfg.notifyReports) {
-    try { await reportNotification(period,coverage.state !== 'healthy' || coverage.gaps.length > 0) }
+    try { await reportNotification(period,incomplete || coverage.state !== 'healthy' || coverage.gaps.length > 0) }
     catch { console.error('Report saved but desktop notification failed.') }
   }
   return path
